@@ -18,6 +18,7 @@
   const nf = new Intl.NumberFormat('es-CL')
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
   const num = n => nf.format(n)
+  const aNum = a => (a && a.a_asignar != null ? a.a_asignar : (a ? a.se_cargan : 0))      // lo que se reparte entre personas: los nuevos y los duplicados que se reasignan (la revisión de «repartir» no trae a_asignar)
 
   // ── Funciones puras (se prueban sin la página) ─────────────────────────────
   // Partes iguales; si no calza exacto, las primeras personas reciben uno más.
@@ -258,20 +259,31 @@
         <div class="cc-tarjeta"><b style="color:var(--cc-error)">${num(a.con_errores)}</b><span>Con errores</span></div>
       </div>
       ${proyectos.length ? `<p class="cc-suave" style="margin:0">Irían a: ${proyectos.map(([n, c]) => `<b>${esc(n)}</b> (${num(c)})`).join(' · ')}</p>` : ''}
+      ${bloqueDuplicados(a)}
       ${a.con_errores ? `<details><summary class="cc-suave" style="cursor:pointer">Ver los errores${a.errores.length < a.con_errores ? ` (los primeros ${a.errores.length})` : ''}</summary>
         <div class="cc-lista" style="margin-top:6px;padding:6px 10px;font-size:12px">${a.errores.map(e => `<p style="margin:2px 0">• Fila ${esc(e.fila ?? '?')}${e.nombre ? ` (${esc(e.nombre)})` : ''}: ${esc(e.motivo ?? '')}</p>`).join('')}</div></details>` : ''}
-      ${a.se_cargan === 0 ? '<div class="cc-error" role="alert">No hay nada que cargar: revisa los errores o elige otro archivo.</div>' : seccionAsignacion(a, limite)}
+      ${aNum(a) === 0 ? '<div class="cc-error" role="alert">No hay nada que cargar: revisa los errores o elige otro archivo.</div>' : seccionAsignacion(a, limite)}
       ${est.error ? `<div class="cc-error" role="alert">${esc(est.error)}</div>` : ''}`)
     pie(`<button type="button" class="cc-btn" data-cc="otro-archivo">Elegir otro archivo</button><button type="button" class="cc-btn cc-prim" data-cc="cargar" id="cc-cargar"></button>`)
     refrescarResumen()
+  }
+
+  // Qué pasa con los clientes que ya existen: administración reasigna los que su ejecutivo no ha trabajado; el resto pide a administración revisar el caso.
+  function bloqueDuplicados(a) {
+    if (!a.duplicados) return ''
+    if (!opts.esAdmin) return `<div class="cc-aviso" role="alert"><b>${num(a.duplicados)} ya existe${a.duplicados === 1 ? '' : 'n'} en el sistema</b> y no se cargará${a.duplicados === 1 ? '' : 'n'}. Si ya están asignados a otra persona, pide al administrador que revise el caso.</div>`
+    const ej = (a.reasignan_ejemplo || []).map(x => `<p style="margin:2px 0">• ${esc(x.nombre)}: ${esc(x.motivo)}</p>`).join('')
+    return a.se_reasignan ? `<div class="cc-info"><b>${num(a.se_reasignan)} de los ${num(a.duplicados)} duplicados se reasignarían</b> porque su ejecutivo actual no los ha trabajado (7 días sin cambios, sin contactar o sin conversación). Pasan a «Sin contactar» con la persona que elijas abajo. Los otros ${num(a.duplicados - a.se_reasignan)} se quedan con su ejecutivo.
+        ${ej ? `<details style="margin-top:6px"><summary class="cc-suave" style="cursor:pointer">Ver ejemplos</summary><div style="font-size:12px;margin-top:4px">${ej}</div></details>` : ''}</div>`
+      : `<div class="cc-info"><b>${num(a.duplicados)} duplicado${a.duplicados === 1 ? '' : 's'}</b>: todos tuvieron movimiento reciente, así que se quedan con su ejecutivo.</div>`
   }
 
   function seccionAsignacion(a, limite) {
     const rec = a.recomendacion || {}
     if (!opts.esAdmin) {
       // Un ejecutivo carga para sí mismo: solo se le avisa si es mucho.
-      return a.se_cargan > limite
-        ? `<div class="cc-aviso" role="alert"><b>Son ${num(a.se_cargan)} clientes y lo recomendado es hasta ${limite} por persona.</b> Cargarlos todos a tu nombre puede dejarte con más de lo que puedes atender: pídele a un administrador que los reparta.
+      return aNum(a) > limite
+        ? `<div class="cc-aviso" role="alert"><b>Son ${num(aNum(a))} clientes y lo recomendado es hasta ${limite} por persona.</b> Cargarlos todos a tu nombre puede dejarte con más de lo que puedes atender: pídele a un administrador que los reparta.
            <label class="cc-fila-op" style="margin-top:8px"><input type="checkbox" data-cc="confirmo"${est.confirmo ? ' checked' : ''}> Entiendo y quiero cargarlos igual a mi nombre</label></div>`
         : `<p class="cc-info">Se cargarán a tu nombre.</p>`
     }
@@ -308,24 +320,24 @@
     if (est.paso !== 'asignar') return
     const a = est.analisis, limite = a.limite_recomendado || LIMITE_POR_DEFECTO, boton = modal.querySelector('#cc-cargar')
     const aviso = modal.querySelector('#cc-aviso-exceso')
-    let valido = a.se_cargan > 0, exceso = false, mayor = 0
-    if (a.se_cargan > 0 && opts.esAdmin) {
+    let valido = aNum(a) > 0, exceso = false, mayor = 0
+    if (aNum(a) > 0 && opts.esAdmin) {
       if (est.modo === 'repartir') {
-        const r = estadoReparto(a.se_cargan, est.filas, limite)
+        const r = estadoReparto(aNum(a), est.filas, limite)
         valido = r.valido; exceso = r.sobreLimite; mayor = r.mayor
         const el = modal.querySelector('#cc-resumen-reparto')
-        if (el) el.innerHTML = `<span class="cc-total">Asignados ${num(r.asignados)} de ${num(a.se_cargan)}</span>${r.faltan ? ` · <b style="color:var(--cc-aviso)">faltan ${num(r.faltan)}</b>` : ''}${r.sobran ? ` · <b style="color:var(--cc-error)">sobran ${num(r.sobran)}</b>` : ''}`
-      } else if (est.modo === 'una') { exceso = a.se_cargan > limite; mayor = a.se_cargan; if (est.app === 'repartir') valido = !!est.unaPersona }
-    } else if (a.se_cargan > 0) { exceso = a.se_cargan > limite; mayor = a.se_cargan }
+        if (el) el.innerHTML = `<span class="cc-total">Asignados ${num(r.asignados)} de ${num(aNum(a))}</span>${r.faltan ? ` · <b style="color:var(--cc-aviso)">faltan ${num(r.faltan)}</b>` : ''}${r.sobran ? ` · <b style="color:var(--cc-error)">sobran ${num(r.sobran)}</b>` : ''}`
+      } else if (est.modo === 'una') { exceso = aNum(a) > limite; mayor = aNum(a); if (est.app === 'repartir') valido = !!est.unaPersona }
+    } else if (aNum(a) > 0) { exceso = aNum(a) > limite; mayor = aNum(a) }
     if (opts.esAdmin && aviso) {
-      aviso.innerHTML = exceso && a.se_cargan > 0 ? `<div class="cc-aviso" role="alert"><b>Una persona recibiría ${num(mayor)} clientes</b> y lo recomendado es hasta ${limite}. Conviene repartirlos entre más ejecutivos.
+      aviso.innerHTML = exceso && aNum(a) > 0 ? `<div class="cc-aviso" role="alert"><b>Una persona recibiría ${num(mayor)} clientes</b> y lo recomendado es hasta ${limite}. Conviene repartirlos entre más ejecutivos.
         <label class="cc-fila-op" style="margin-top:8px"><input type="checkbox" data-cc="confirmo"${est.confirmo ? ' checked' : ''}> Entiendo y quiero cargarlos igual</label></div>` : ''
     }
     if (!exceso) est.confirmo = false
     est.exceso = exceso
     if (boton) {
-      boton.textContent = a.se_cargan > 0 ? `${est.app === 'repartir' ? 'Repartir' : 'Cargar'} ${num(a.se_cargan)} cliente${a.se_cargan === 1 ? '' : 's'}` : 'Nada que cargar'
-      boton.disabled = !(valido && (!exceso || est.confirmo)) || a.se_cargan === 0
+      boton.textContent = aNum(a) > 0 ? (est.app !== 'repartir' && a.se_reasignan > 0 ? `Cargar ${num(a.se_cargan)} y reasignar ${num(a.se_reasignan)}` : `${est.app === 'repartir' ? 'Repartir' : 'Cargar'} ${num(aNum(a))} cliente${aNum(a) === 1 ? '' : 's'}`) : 'Nada que cargar'
+      boton.disabled = !(valido && (!exceso || est.confirmo)) || aNum(a) === 0
     }
   }
 
@@ -367,9 +379,10 @@
     const dups = d.detalle_duplicados || [], errs = d.detalle_errores || []
     cuerpo(`<div class="cc-tarjetas" style="grid-template-columns:repeat(3,1fr)"><div class="cc-tarjeta"><b style="color:var(--cc-ok)">${num(d.creados || 0)}</b><span>Cargados</span></div>
       <div class="cc-tarjeta"><b style="color:var(--cc-aviso)">${num(d.duplicados || 0)}</b><span>Duplicados</span></div><div class="cc-tarjeta"><b style="color:var(--cc-error)">${num(d.errores || 0)}</b><span>Errores</span></div></div>
+      ${d.reasignados ? `<div class="cc-info"><b>${num(d.reasignados)} duplicado${d.reasignados === 1 ? '' : 's'} reasignado${d.reasignados === 1 ? '' : 's'}</b> (pasaron a «Sin contactar» con su nuevo ejecutivo).${d.fallidos_reasignar ? ` <b style="color:var(--cc-error)">No se pudieron reasignar ${num(d.fallidos_reasignar)}.</b>` : ''}</div>` : ''}
       ${asignados.length ? `<div class="cc-info"><b>Quedaron asignados así:</b> ${asignados.map(([id, n]) => `${esc(nombreDe(id))} (${num(n)})`).join(' · ')}</div>` : ''}
       ${dups.length || errs.length ? `<div class="cc-lista" style="padding:6px 10px;font-size:12px">
-        ${dups.slice(0, 5).map(x => `<p style="margin:2px 0;color:var(--cc-aviso)">• Fila ${esc(x.fila ?? '?')} (${esc(x.nombre)}): el teléfono ya existe</p>`).join('')}${dups.length > 5 ? `<p class="cc-suave" style="margin:2px 0">… y ${num(dups.length - 5)} duplicados más</p>` : ''}
+        ${dups.slice(0, 5).map(x => `<p style="margin:2px 0;color:var(--cc-aviso)">• Fila ${esc(x.fila ?? '?')} (${esc(x.nombre)}): ${esc(x.motivo || 'el teléfono ya existe')}</p>`).join('')}${dups.length > 5 ? `<p class="cc-suave" style="margin:2px 0">… y ${num(dups.length - 5)} duplicados más</p>` : ''}
         ${errs.slice(0, 5).map(x => `<p style="margin:2px 0;color:var(--cc-error)">• Fila ${esc(x.fila ?? '?')}${x.nombre ? ` (${esc(x.nombre)})` : ''}: ${esc(x.motivo)}</p>`).join('')}${errs.length > 5 ? `<p class="cc-suave" style="margin:2px 0">… y ${num(errs.length - 5)} errores más</p>` : ''}</div>
         <button type="button" class="cc-mini" data-cc="descargar" style="align-self:flex-start">Descargar rechazados (.csv)</button>` : ''}
       ${est.aviso ? `<div class="cc-aviso">${esc(est.aviso)}</div>` : ''}
@@ -445,7 +458,7 @@
       if (mia !== est.solicitud) return
       est.analisis = a
       est.filas = (a.ejecutivos || []).map(p => ({ id: p.id, marcada: false, cantidad: null }))
-      est.modo = a.se_cargan > (a.limite_recomendado || LIMITE_POR_DEFECTO) ? 'repartir' : 'una'
+      est.modo = aNum(a) > (a.limite_recomendado || LIMITE_POR_DEFECTO) ? 'repartir' : 'una'
       if (est.modo === 'repartir') usarRecomendacion(false)
       est.paso = 'asignar'
     } catch (err) {
@@ -477,14 +490,14 @@
 
   function usarRecomendacion(redibujar = true) {
     const a = est.analisis, ids = seleccionRecomendada(a.ejecutivos || [], a.recomendacion?.personas || 1)
-    const partes = partesIguales(a.se_cargan, ids)
+    const partes = partesIguales(aNum(a), ids)
     est.filas.forEach(f => { const p = partes.find(x => x.id === f.id); f.marcada = !!p; f.cantidad = p ? p.cantidad : null })
     est.confirmo = false
     if (redibujar) dibujar()
   }
 
   function partesEnIgual() {
-    const marcadas = est.filas.filter(f => f.marcada), partes = partesIguales(est.analisis.se_cargan, marcadas.map(f => f.id))
+    const marcadas = est.filas.filter(f => f.marcada), partes = partesIguales(aNum(est.analisis), marcadas.map(f => f.id))
     marcadas.forEach(f => { f.cantidad = (partes.find(p => p.id === f.id) || { cantidad: null }).cantidad })
     dibujar()
   }
@@ -520,7 +533,7 @@
     const fd = new FormData()
     fd.append('file', est.archivo)
     if (opts.esAdmin && est.modo === 'repartir') fd.append('reparto', JSON.stringify(cuerpoReparto(est.filas)))
-    else if (opts.esAdmin && est.modo === 'nadie') fd.append('reparto', JSON.stringify([{ usuario_id: null, cantidad: est.analisis.se_cargan }]))
+    else if (opts.esAdmin && est.modo === 'nadie') fd.append('reparto', JSON.stringify([{ usuario_id: null, cantidad: aNum(est.analisis) }]))
     try {
       const res = await fetch('/api/clientes/importar' + consulta(true, est.exceso && est.confirmo), { method: 'POST', headers: { Authorization: `Bearer ${opts.token()}` }, body: fd })
       if (!res.ok) throw new Error(await res.text())
@@ -557,7 +570,7 @@
     const cols = ['_tipo', 'Proyecto', 'Contacto', 'Rut', 'Teléfono', 'Correo', 'Estado', 'Tramo de renta', 'Tiene subsidio', 'Tipo subsidio', 'Tiene propiedad', '_motivo']
     const celda = v => `"${String(v ?? '').replace(/"/g, '""')}"`
     const fila = (x, tipo, motivo) => cols.map(c => celda(c === '_tipo' ? tipo : c === '_motivo' ? motivo : (x.datos || {})[c])).join(',')
-    const csv = [cols.join(','), ...duplicados.map(d => fila(d, 'Duplicado', 'Teléfono ya existe en el sistema')), ...errores.map(e => fila(e, 'Error', e.motivo || ''))].join('\n')
+    const csv = [cols.join(','), ...duplicados.map(d => fila(d, 'Duplicado', d.motivo || 'Teléfono ya existe en el sistema')), ...errores.map(e => fila(e, 'Error', e.motivo || ''))].join('\n')
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' }))
     a.download = `rechazados_${new Date().toISOString().slice(0, 10)}.csv`

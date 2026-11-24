@@ -83,3 +83,33 @@ async def subir_imagen_proyecto(path: str, contenido: bytes, mime: str) -> str:
             raise StorageError(f"Storage respondió {r.status_code}: {r.text[:600]}")
 
     return f"{supa_url.rstrip('/')}/storage/v1/object/public/proyectos-imagenes/{path}"
+
+
+async def subir_a_bucket(bucket: str, path: str, contenido: bytes, mime: str) -> None:
+    """Sube un archivo a un bucket (privado) de Storage con la clave de servicio. Un estado distinto de 200/201 se lanza como StorageError."""
+    supa_url = _supabase_url()
+    key = _supabase_service_role_key()
+    if not supa_url or not key:
+        raise RuntimeError("Falta configuración de Supabase")
+    async with http_client(60) as client:
+        r = await client.post(f"{supa_url.rstrip('/')}/storage/v1/object/{bucket}/{path}", headers={"Authorization": f"Bearer {key}", "Content-Type": mime}, content=contenido)
+        if r.status_code not in (200, 201):
+            raise StorageError(f"Storage respondió {r.status_code}")
+
+
+async def descargar_de_bucket(bucket: str, path: str) -> bytes:
+    supa_url = _supabase_url()
+    key = _supabase_service_role_key()
+    async with http_client(60) as client:
+        r = await client.get(f"{supa_url.rstrip('/')}/storage/v1/object/{bucket}/{path}", headers={"Authorization": f"Bearer {key}"})
+        r.raise_for_status()
+    return r.content
+
+
+async def eliminar_de_bucket(bucket: str, path: str) -> None:
+    supa_url = _supabase_url()
+    key = _supabase_service_role_key()
+    async with http_client(30) as client:
+        r = await client.delete(f"{supa_url.rstrip('/')}/storage/v1/object/{bucket}/{path}", headers={"Authorization": f"Bearer {key}"})
+        if r.status_code not in (200, 204, 404):
+            r.raise_for_status()

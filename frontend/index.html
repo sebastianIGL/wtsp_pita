@@ -290,6 +290,7 @@
   <div class="flex items-center gap-3">
     <a href="/panel" class="text-xs px-3 py-1.5 rounded-lg filtro-btn transition">Panel</a>
     <a href="/herramientas.html" class="text-xs px-3 py-1.5 rounded-lg filtro-btn transition">Herramientas</a>
+    <button type="button" onclick="abrirTicketera()" class="text-xs px-3 py-1.5 rounded-lg filtro-btn transition" title="Reporta un error o pide una mejora al equipo de TI">Ticket de ayuda</button>
     <!-- Admin link (hidden unless admin) -->
     <a id="admin-link" href="/admin.html" class="hidden text-xs px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-medium transition">
       Panel Admin
@@ -825,6 +826,28 @@
         </button>
         <div id="eval-codeudor-slots" class="hidden mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
 
+          <!-- Quién es el codeudor -->
+          <div class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-2" id="eval-codeudor-datos">
+            <div>
+              <label class="block text-[11px] sidebar-text mb-1" for="cod-nombre">Nombre del codeudor</label>
+              <input id="cod-nombre" type="text" maxlength="60" autocomplete="off" oninput="actualizarBtnEval()"
+                class="w-full rounded-lg px-3 py-2 text-xs bg-slate-700 border border-slate-600 text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label class="block text-[11px] sidebar-text mb-1" for="cod-apellido">Apellido</label>
+              <input id="cod-apellido" type="text" maxlength="60" autocomplete="off" oninput="actualizarBtnEval()"
+                class="w-full rounded-lg px-3 py-2 text-xs bg-slate-700 border border-slate-600 text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label class="block text-[11px] sidebar-text mb-1" for="cod-relacion">Relación con el cliente</label>
+              <select id="cod-relacion" onchange="actualizarBtnEval()"
+                class="w-full rounded-lg px-3 py-2 text-xs bg-slate-700 border border-slate-600 text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="">Elige…</option><option value="conyuge">Cónyuge</option><option value="pareja">Pareja (conviviente)</option><option value="padre_madre">Padre o madre</option>
+                <option value="hijo_a">Hijo/a</option><option value="hermano_a">Hermano/a</option><option value="otro_familiar">Otro familiar</option><option value="otro">Otra relación</option>
+              </select>
+            </div>
+          </div>
+
           <!-- Doc 8 — Cédula codeudor -->
           <label class="doc-drop relative p-4 flex items-center gap-3" id="drop-8">
             <input type="file" accept=".pdf,.jpg,.jpeg,.png" onchange="onDocSelect(this,8)">
@@ -885,6 +908,21 @@
             </div>
           </label>
 
+          <!-- Doc 12 — Informe de deudas (CMF) del codeudor -->
+          <label class="doc-drop relative p-4 flex items-center gap-3" id="drop-12">
+            <input type="file" accept=".pdf,.jpg,.jpeg,.png" onchange="onDocSelect(this,12)">
+            <div class="doc-icon-wrap">
+              <svg class="w-4 h-4 text-rose-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+            </div>
+            <div class="flex-1 min-w-0">
+              <p class="text-xs font-medium val-text truncate">Informe de deudas (CMF) del codeudor</p>
+              <p class="text-xs sidebar-text mt-0.5" id="doc-label-12">DICOM o similar · PDF</p>
+            </div>
+            <div id="doc-check-12" class="hidden">
+              <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+            </div>
+          </label>
+
         </div>
       </div>
 
@@ -941,6 +979,7 @@
 <!-- ═══════════════════ SCRIPT ═══════════════════ -->
 <script src="/js/carga_clientes.js"></script>
 <script src="/js/cotizar_lote.js"></script>
+<script src="/js/ticketera.js"></script>
 <script>
 const SUPABASE_URL  = 'https://vomqfihcrhjcvxjsloob.supabase.co'
 const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZvbXFmaWhjcmhqY3Z4anNsb29iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI5OTM3MDQsImV4cCI6MjA4ODU2OTcwNH0.uBgd-aOeochLcomuQM8o_R-Sfl_JJ-7WsB1-wSwLGIc'
@@ -969,6 +1008,12 @@ function applyTheme(dark) {
   document.documentElement.classList.toggle('dark', dark)
   document.getElementById('theme-icon').textContent = dark ? '🌙' : '☀️'
   localStorage.setItem('theme', dark ? 'dark' : 'light')
+}
+
+// Ticketera: levantar un ticket de ayuda (con pantallazos) y ver los propios. Ver /js/ticketera.js
+function abrirTicketera() {
+  const empresa = (document.getElementById('empresa-nombre-header')?.textContent || '').trim()
+  Ticketera.abrir({ token: () => _token, perfil: () => _perfil, acento: '#6366f1', toast, inmobiliaria: () => (empresa && empresa !== 'Cargando…' ? empresa : '') })
 }
 
 function toggleTheme() {
@@ -3219,6 +3264,7 @@ const TIPOS_DOC = {
   9: 'certificado_afp_complementador',
   10: 'liquidaciones_complementador',
   11: 'antiguedad_laboral_complementador',
+  12: 'informe_deudas_complementador',
 }
 const SLOT_POR_TIPO = Object.fromEntries(Object.entries(TIPOS_DOC).map(([k,v]) => [v, +k]))
 
@@ -3237,6 +3283,7 @@ const TIPOS_DOC_LABELS = {
   liquidaciones_complementador:        'Liquidaciones del complementador',
   certificado_afp_complementador:      'AFP del complementador',
   antiguedad_laboral_complementador:   'Antigüedad del complementador',
+  informe_deudas_complementador:       'Informe de deudas CMF del complementador',
   informe_deudas:               'Informe de deudas',
   otro:                         'Sin clasificar',
 }
@@ -3274,8 +3321,8 @@ let _enviandoEvaluacion = false
 // Fuerza Armada: solo 1=liquidación, 3=cédula, 5=informe deudas/CMF (sin AFP, libreta ahorro ni antigüedad)
 const DOCS_OBLIGATORIOS_NORMAL   = [1,2,3,5]
 const DOCS_OBLIGATORIOS_FFAA     = [1,3,5]
-// Codeudor: cédula, AFP, liquidaciones y antigüedad — obligatorios solo si se activó el bloque
-const DOCS_OBLIGATORIOS_CODEUDOR = [8,9,10,11]
+// Codeudor: cédula, AFP, liquidaciones, antigüedad e informe de deudas CMF — obligatorios solo si se activó el bloque (más su nombre, apellido y relación)
+const DOCS_OBLIGATORIOS_CODEUDOR = [8,9,10,11,12]
 
 function onFuerzaArmadaChange(checked) {
   _evalFuerzaArmada = checked
@@ -3283,14 +3330,68 @@ function onFuerzaArmadaChange(checked) {
   actualizarBtnEval()
 }
 
-function onToggleCodeudor() {
-  _evalConCodeudor = !_evalConCodeudor
+let _evalCodeudorGuardado = false     // ya hay un codeudor guardado en el servidor para este cliente
+
+function _mostrarCodeudor(activo) {
+  _evalConCodeudor = activo
   document.getElementById('eval-codeudor-slots').classList.toggle('hidden', !_evalConCodeudor)
   document.getElementById('btn-toggle-codeudor').innerHTML = _evalConCodeudor
     ? `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg> Quitar codeudor`
     : `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg> Agregar codeudor`
+}
+
+function onToggleCodeudor() {
+  _mostrarCodeudor(!_evalConCodeudor)
   actualizarDocsRequeridosUI()
   actualizarBtnEval()
+}
+
+function _codeudorDatos() {
+  const v = id => (document.getElementById(id)?.value || '').trim().replace(/\s+/g, ' ')
+  return { nombre: v('cod-nombre'), apellido: v('cod-apellido'), relacion: v('cod-relacion') }
+}
+function _codeudorCompleto() { const d = _codeudorDatos(); return !!(d.nombre && d.apellido && d.relacion) }
+
+function _limpiarCodeudorEval() {
+  ;['cod-nombre', 'cod-apellido', 'cod-relacion'].forEach(id => { const el = document.getElementById(id); if (el) el.value = '' })
+  _evalCodeudorGuardado = false
+}
+
+// Al abrir la evaluación: si el cliente ya tiene un codeudor (o documentos del codeudor) se muestra el bloque con sus datos
+async function cargarCodeudorEval() {
+  const id = _evalClienteId
+  try {
+    const r = await api('GET', `/api/clientes/${id}/codeudor`)
+    if (id !== _evalClienteId) return
+    const c = r && r.codeudor
+    _evalCodeudorGuardado = !!c
+    if (c) {
+      document.getElementById('cod-nombre').value = c.nombre || ''
+      document.getElementById('cod-apellido').value = c.apellido || ''
+      document.getElementById('cod-relacion').value = c.relacion || ''
+    }
+    if (c || DOCS_OBLIGATORIOS_CODEUDOR.some(n => _evalDocsSeleccionados[n])) _mostrarCodeudor(true)
+    actualizarDocsRequeridosUI()
+    actualizarBtnEval()
+  } catch (e) { console.warn('No se pudo cargar el codeudor:', e) }
+}
+
+// Guarda (o quita) el codeudor en el servidor antes de subir documentos o enviar. Devuelve false si falló (ya avisó).
+async function guardarCodeudorEval() {
+  try {
+    if (_evalConCodeudor) {
+      if (!_codeudorCompleto()) return true            // todavía incompleto: no se guarda (y «Enviar a evaluar» no se habilita)
+      await api('PUT', `/api/clientes/${_evalClienteId}/codeudor`, { codeudor: _codeudorDatos() })
+      _evalCodeudorGuardado = true
+    } else if (_evalCodeudorGuardado) {
+      await api('PUT', `/api/clientes/${_evalClienteId}/codeudor`, { codeudor: null })
+      _evalCodeudorGuardado = false
+    }
+    return true
+  } catch (e) {
+    toast('❌ No se pudo guardar el codeudor: ' + e.message, 'error')
+    return false
+  }
 }
 
 function actualizarDocsRequeridosUI() {
@@ -3309,15 +3410,13 @@ async function abrirEvaluacion(id) {
   _evalClienteId = id
   _evalDocsSeleccionados = {}
   _evalFuerzaArmada = false
-  _evalConCodeudor = false
   document.getElementById('eval-fuerza-armada').checked = false
-  document.getElementById('eval-codeudor-slots').classList.add('hidden')
-  document.getElementById('btn-toggle-codeudor').innerHTML =
-    `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg> Agregar codeudor`
+  _mostrarCodeudor(false)
+  _limpiarCodeudorEval()
   actualizarDocsRequeridosUI()
 
   // Reset drops
-  ;[1,2,3,4,5,6,7,8,9,10,11].forEach(n => {
+  ;[1,2,3,4,5,6,7,8,9,10,11,12].forEach(n => {
     const drop  = document.getElementById(`drop-${n}`)
     const check = document.getElementById(`doc-check-${n}`)
     const input = drop.querySelector('input')
@@ -3337,7 +3436,8 @@ async function abrirEvaluacion(id) {
       5:'DICOM o similar · PDF',          6:'Contrato o certificado · PDF o imagen',
       7:'Cualquier documento adicional · PDF o imagen',
       8:'Ambos lados · PDF o imagen',     9:'Últimas 12 cotizaciones · PDF',
-      10:'Últimas 6 liquidaciones · PDF o imagen', 11:'Contrato o certificado · PDF o imagen'
+      10:'Últimas 6 liquidaciones · PDF o imagen', 11:'Contrato o certificado · PDF o imagen',
+      12:'DICOM o similar · PDF'
     }
     lbl.textContent = placeholders[n]
     lbl.classList.remove('text-emerald-400')
@@ -3359,6 +3459,7 @@ async function abrirEvaluacion(id) {
 
   // Cargar documentos existentes desde Supabase
   await recargarDocumentosEval()
+  await cargarCodeudorEval()
 }
 
 // Orden fijo de los iconos de acción de un slot: visualizar → descargar → [ver todos, solo "otro"] → reclasificar
@@ -3631,7 +3732,7 @@ function actualizarBtnEval() {
   const obligatorios = slotsObligatorios.filter(n => _evalDocsSeleccionados[n]).length
   const tieneNuevos = Object.values(_evalDocsSeleccionados).some(v => v instanceof File)
 
-  if (obligatorios >= slotsObligatorios.length) {
+  if (obligatorios >= slotsObligatorios.length && (!_evalConCodeudor || _codeudorCompleto())) {
     btn.textContent = 'Enviar a evaluar'
     btn.classList.remove('bg-indigo-500','hover:bg-indigo-600')
     btn.classList.add('bg-emerald-600','hover:bg-emerald-700')
@@ -3651,6 +3752,7 @@ const LABEL_TIPO = {
   libreta_ahorro:     'Libreta de ahorro',
   informe_deudas:     'Informe de deudas',
   antiguedad_laboral: 'Antigüedad laboral',
+  informe_deudas_complementador: 'Informe de deudas CMF del codeudor',
   otro:               'Otro documento',
 }
 
@@ -3660,8 +3762,10 @@ async function enviarEvaluacion() {
 
   btn.disabled = true
 
+  if (!(await guardarCodeudorEval())) { btn.disabled = false; actualizarBtnEval(); return }       // quién es el codeudor (o quitarlo)
+
   // Siempre guardar archivos pendientes antes de cualquier acción
-  const slots = [1,2,3,4,5,6,7,8,9,10,11]
+  const slots = [1,2,3,4,5,6,7,8,9,10,11,12]
   const errores = []
   let subidos = 0
 
@@ -3772,6 +3876,9 @@ async function mostrarPreviewEval() {
           </div>`).join('')
       : '<span class="text-slate-400 text-xs">Sin ejecutivos disponibles</span>'
 
+    let prog = { disponible: false, programada: null, error: null }
+    try { prog = await api('GET', `/api/clientes/${_evalClienteId}/evaluacion-programada`) } catch (e) { console.warn('No se pudo leer la evaluación programada:', e) }
+
     const cl = data.cliente
     const fmtUF = v => v != null ? `UF ${Number(v).toLocaleString('es-CL', {minimumFractionDigits:2,maximumFractionDigits:2})}` : '—'
 
@@ -3801,6 +3908,7 @@ async function mostrarPreviewEval() {
           <textarea id="eval-nota" rows="2" maxlength="500" placeholder="Ej: Departamento usado publicado en Portal Inmobiliario, confirmar disponibilidad con la inmobiliaria…"
             class="w-full rounded-lg px-3 py-2 text-xs border border-slate-200 focus:outline-none focus:border-violet-400 resize-none"></textarea>
         </div>
+        ${cuandoEnviarHTML(prog, _sec, _lbl)}
         <div class="${_sec}">
           <p class="text-xs text-slate-600 italic leading-relaxed">Junto con saludar cordialmente, solicito tu amable colaboración para realizar la evaluación del siguiente cliente, conforme a las condiciones que se adjuntan a este correo.</p>
         </div>
@@ -3825,16 +3933,78 @@ async function mostrarPreviewEval() {
             <span class="font-semibold text-slate-700">Monto crédito</span><span class="font-semibold text-violet-700">${fmtUF(cl.monto_credito)}</span>
           </div>
         </div>
+        ${data.codeudor ? `<div class="${_sec}">
+          <p ${_lbl}>Codeudor</p>
+          <div class="grid grid-cols-2 gap-y-1.5 text-xs">
+            <span class="text-slate-500">Nombre</span><span class="font-medium text-slate-800">${esc(data.codeudor.nombre)}</span>
+            <span class="text-slate-500">Relación con el cliente</span><span class="text-slate-700">${esc(data.codeudor.relacion)}</span>
+          </div>
+        </div>` : ''}
         <div class="${_sec}">
           <p ${_lbl}>Documentos adjuntos (${data.total_docs + nuevos.length})</p>
           <ul class="space-y-1 text-xs list-disc list-inside text-slate-700">${docsHTML}</ul>
         </div>
       </div>`
     document.getElementById('btn-confirmar-envio').disabled = _evalEjecutivosSeleccionados.length === 0
+    cambiarCuandoEnviar()
   } catch(e) {
     document.getElementById('preview-eval-cuerpo').innerHTML =
       `<p class="text-red-400 text-sm text-center py-4">Error al cargar preview: ${esc(e.message)}</p>`
   }
+}
+
+// ── Cuándo enviar la evaluación: ahora, en horario laboral o a una fecha y hora (lunes a viernes, 9:00 a 19:00, hora de Chile) ──
+const _DIAS_ES = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
+function _ahoraChile() {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, weekday: 'short' })
+    .formatToParts(new Date()).map(x => [x.type, x.value]))
+  const dow = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday)
+  return { dow, hora: Number(p.hour) % 24, fecha: `${p.year}-${p.month}-${p.day}` }
+}
+function _textoLaboral() {
+  const a = _ahoraChile()
+  if (a.dow >= 1 && a.dow <= 5 && a.hora >= 9 && a.hora < 19) return 'Ya estamos en horario laboral: se envía ahora mismo.'
+  let dias = (a.dow >= 1 && a.dow <= 5 && a.hora < 9) ? 0 : 1
+  let dow = (a.dow + dias) % 7
+  while (dow === 0 || dow === 6) { dias++; dow = (a.dow + dias) % 7 }
+  return dias === 0 ? 'Sale hoy a las 9:00.' : (dias === 1 ? 'Sale mañana a las 9:00.' : `Sale el ${_DIAS_ES[dow]} a las 9:00.`)
+}
+function cuandoEnviarHTML(prog, _sec, _lbl) {
+  const estado = prog.programada
+    ? `<div class="mb-2 rounded-lg px-3 py-2 text-xs" style="background:rgba(245,158,11,0.10);border:1px solid rgba(245,158,11,0.35);color:#92400e">🕒 Ya hay una evaluación <b>programada para el ${esc(prog.programada.texto)}</b>. Si programas otra, reemplaza a esa.
+         <button type="button" onclick="cancelarEvaluacionProgramada()" class="ml-1 underline font-semibold">Cancelar la programada</button></div>`
+    : (prog.error ? `<div class="mb-2 rounded-lg px-3 py-2 text-xs" style="background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.3);color:#991b1b">La última evaluación programada no se pudo enviar: ${esc(prog.error)}</div>` : '')
+  if (!prog.disponible) return `<div class="${_sec}"><p ${_lbl}>Cuándo enviar</p><p class="text-xs text-slate-600">Se envía ahora. <span class="text-slate-400">(Programar el envío aún no está activado.)</span></p></div>`
+  const hoy = _ahoraChile().fecha
+  return `<div class="${_sec}">
+    <p ${_lbl}>Cuándo enviar</p>${estado}
+    <div class="space-y-1.5 text-xs text-slate-700">
+      <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="eval-cuando" value="ahora" checked onchange="cambiarCuandoEnviar()" class="accent-violet-600"> Ahora</label>
+      <label class="flex items-start gap-2 cursor-pointer"><input type="radio" name="eval-cuando" value="laboral" onchange="cambiarCuandoEnviar()" class="accent-violet-600 mt-0.5"> <span>En horario laboral <span class="text-slate-400">(lunes a viernes, 9:00 a 19:00, hora de Chile). ${esc(_textoLaboral())}</span></span></label>
+      <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="eval-cuando" value="fecha" onchange="cambiarCuandoEnviar()" class="accent-violet-600"> Elegir fecha y hora</label>
+      <div id="eval-cuando-fecha" class="hidden items-center gap-2 pl-6">
+        <input id="eval-fecha" type="date" min="${hoy}" value="${hoy}" class="rounded-lg px-2 py-1 text-xs border border-slate-300 bg-white text-slate-800" />
+        <input id="eval-hora" type="time" min="09:00" max="18:55" step="300" value="09:00" class="rounded-lg px-2 py-1 text-xs border border-slate-300 bg-white text-slate-800" />
+      </div>
+    </div></div>`
+}
+function _cuandoEnviar() {
+  const r = document.querySelector('input[name="eval-cuando"]:checked')
+  return r ? r.value : 'ahora'
+}
+function cambiarCuandoEnviar() {
+  const cuando = _cuandoEnviar()
+  const f = document.getElementById('eval-cuando-fecha')
+  if (f) { f.classList.toggle('hidden', cuando !== 'fecha'); f.classList.toggle('flex', cuando === 'fecha') }
+  const btn = document.getElementById('btn-confirmar-envio')
+  if (btn && btn.lastChild) btn.lastChild.textContent = cuando === 'ahora' ? '\n        Confirmar y enviar\n      ' : '\n        Confirmar y programar\n      '
+}
+async function cancelarEvaluacionProgramada() {
+  try {
+    await api('DELETE', `/api/clientes/${_evalClienteId}/evaluacion-programada`)
+    toast('✅ Se canceló la evaluación programada', 'success')
+    await mostrarPreviewEval()
+  } catch (e) { toast('❌ No se pudo cancelar: ' + e.message, 'error') }
 }
 
 function cerrarPreviewEval() {
@@ -3856,6 +4026,14 @@ async function confirmarEnvioEval() {
   document.getElementById('btn-confirmar-envio').disabled = true
 
   const notaParaEnviar = (document.getElementById('eval-nota')?.value || '').trim() || null
+  const cuando = _cuandoEnviar()
+  let programar = null
+  if (cuando === 'laboral') programar = { modo: 'laboral' }
+  else if (cuando === 'fecha') {
+    const fecha = document.getElementById('eval-fecha')?.value, hora = document.getElementById('eval-hora')?.value
+    if (!fecha || !hora) { toast('❌ Elige la fecha y la hora del envío', 'error'); _enviandoEvaluacion = false; document.getElementById('btn-confirmar-envio').disabled = false; return }
+    programar = { modo: 'fecha', fecha, hora }
+  }
   cerrarPreviewEval()
   const ejecutivosParaEnviar = [..._evalEjecutivosSeleccionados]
   const btn = document.getElementById('btn-eval-enviar')
@@ -3865,11 +4043,12 @@ async function confirmarEnvioEval() {
     const res = await fetch(`${CONFIG.RAILWAY_URL}/api/clientes/${_evalClienteId}/enviar-evaluacion`, {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${_token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ejecutivos: ejecutivosParaEnviar, nota: notaParaEnviar }),
+      body: JSON.stringify({ ejecutivos: ejecutivosParaEnviar, nota: notaParaEnviar, ...(programar ? { programar } : {}) }),
     })
     if (!res.ok) { const t = await res.text(); throw new Error(t) }
     const data = await res.json()
-    toast(`✅ Evaluación enviada a ${(data.enviado_a || []).join(', ')}`, 'success')
+    if (data.programada) toast(`🕒 Evaluación programada: se enviará el ${data.cuando}`, 'success')
+    else toast(`✅ Evaluación enviada a ${(data.enviado_a || []).join(', ')}`, 'success')
     const cEval = clientes.find(x => x.id === _evalClienteId)
     if (data.estado_gestion && cEval && cEval.estado_gestion !== data.estado_gestion) {
       cEval.estado_gestion = data.estado_gestion                  // el servidor lo pasó a «En evaluación»

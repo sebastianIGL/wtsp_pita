@@ -37,6 +37,7 @@ _DOCS_CONDICIONALES: List[tuple] = [
     ("liquidaciones_complementador", {"label": "Liquidaciones del complementador", "cantidad": 6}, lambda d: d.get("complemento_renta") is True),
     ("certificado_afp_complementador",    {"label": "Certificado de AFP del complementador",        "cantidad": 1}, lambda d: d.get("complemento_renta") is True),
     ("antiguedad_laboral_complementador", {"label": "Certificado de antigüedad del complementador", "cantidad": 1}, lambda d: d.get("complemento_renta") is True),
+    ("informe_deudas_complementador",     {"label": "Informe de deudas CMF del complementador",     "cantidad": 1}, lambda d: d.get("complemento_renta") is True),
 ]
 
 

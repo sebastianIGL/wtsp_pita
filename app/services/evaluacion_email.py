@@ -12,6 +12,7 @@ from app.clients.supabase import _supabase_request
 from app.clients.supabase_storage import _descargar_documento_storage
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.services import codeudor as cod
 
 logger = logging.getLogger("wtsp_pita")
 
@@ -139,6 +140,11 @@ async def _enviar_email_evaluacion(
         "libreta_ahorro": ("libreta de ahorro", "libretas de ahorro"),
         "informe_deudas": ("informe de deudas", "informes de deudas"),
         "antiguedad_laboral": ("certificado de antigüedad laboral", "certificados de antigüedad laboral"),
+        "cedula_complementador": ("cédula del codeudor", "cédulas del codeudor"),
+        "liquidaciones_complementador": ("liquidación del codeudor", "liquidaciones del codeudor"),
+        "certificado_afp_complementador": ("certificado AFP del codeudor", "certificados AFP del codeudor"),
+        "antiguedad_laboral_complementador": ("certificado de antigüedad laboral del codeudor", "certificados de antigüedad laboral del codeudor"),
+        "informe_deudas_complementador": ("informe de deudas CMF del codeudor", "informes de deudas CMF del codeudor"),
         "otro": ("documento adicional", "documentos adicionales"),
     }
     conteo_docs: Dict[str, int] = {}
@@ -163,6 +169,22 @@ async def _enviar_email_evaluacion(
           <td style="padding:8px 12px;">{html_escape(correo)}</td>
         </tr>"""
         bg_tramo = ' style="background:#f5f7fa;"'
+
+    bloque_codeudor = ""
+    datos_codeudor = cod.para_mostrar(await cod.leer(cliente_id))
+    if datos_codeudor:
+        bloque_codeudor = f"""
+      <h3 style="color:#1e3a5f;margin-top:24px;">Codeudor</h3>
+      <table style="border-collapse:collapse;font-size:14px;width:100%;">
+        <tr style="background:#f5f7fa;">
+          <td style="padding:8px 12px;font-weight:bold;color:#555;width:210px;">Nombre</td>
+          <td style="padding:8px 12px;">{_esc(datos_codeudor["nombre"])}</td>
+        </tr>
+        <tr>
+          <td style="padding:8px 12px;font-weight:bold;color:#555;">Relación con el cliente</td>
+          <td style="padding:8px 12px;">{_esc(datos_codeudor["relacion"])}</td>
+        </tr>
+      </table>"""
 
     bloque_nota = ""
     if nota:
@@ -232,7 +254,7 @@ async def _enviar_email_evaluacion(
           <td style="padding:10px 12px;font-weight:bold;color:#1e3a5f;">Monto crédito solicitado</td>
           <td style="padding:10px 12px;font-weight:bold;color:#1e3a5f;">{_fmt_uf(monto_credito)}</td>
         </tr>
-      </table>{bloque_nota}
+      </table>{bloque_codeudor}{bloque_nota}
       <h3 style="color:#1e3a5f;margin-top:24px;">Documentos adjuntos ({len(docs)})</h3>
       <p style="font-size:13px;color:#444;margin:4px 0 0;">{_esc(resumen_docs)}</p>
     </div>

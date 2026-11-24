@@ -24,6 +24,7 @@ from app.services.temperatura import bucle_temperatura
 from app.services.seguimiento_auto import bucle_seguimiento
 from app.services.recordatorios import bucle_recordatorios
 from app.services.buydepa import bucle_buydepa
+from app.services.evaluacion_programada import bucle_evaluaciones
 from app.routers.paginas import router as paginas_router
 from app.routers.mi_camino import router as mi_camino_router
 from app.routers.progreso import router as progreso_router
@@ -45,6 +46,7 @@ from app.routers.directorio_admin import router as directorio_admin_router
 from app.routers.gasto import router as gasto_router
 from app.routers.llamadas import router as llamadas_router
 from app.routers.comisiones import router as comisiones_router
+from app.routers.tickets import router as tickets_router
 from app.core.logging_config import RequestContextMiddleware, configurar_logging
 from app.core.user_cache import user_cache
 from app.core.errors import registrar_error
@@ -70,6 +72,7 @@ async def _lifespan(app: FastAPI):
     tarea_recordatorios = asyncio.create_task(bucle_recordatorios())   # avisos por WhatsApp de los recordatorios con hora (cada minuto)
     tarea_seguimiento = asyncio.create_task(bucle_seguimiento())   # sin atender 24 h / remarketing 7 días (apagado con SEGUIMIENTO_AUTOMATICO apagado)
     tarea_buydepa = asyncio.create_task(bucle_buydepa())   # seminuevos de Buydepa: sincronización automática cada BUYDEPA_SYNC_INTERVAL_HOURS (0 = apagada)
+    tarea_evaluaciones = asyncio.create_task(bucle_evaluaciones())   # evaluaciones programadas para enviarse en horario laboral (cada minuto)
     try:
         yield
     finally:
@@ -78,7 +81,8 @@ async def _lifespan(app: FastAPI):
         tarea_seguimiento.cancel()
         tarea_recordatorios.cancel()
         tarea_buydepa.cancel()
-        await asyncio.gather(tarea_avisos, tarea_temperatura, tarea_seguimiento, tarea_recordatorios, tarea_buydepa, return_exceptions=True)   # un envío a medias termina de cancelarse antes de cerrar el cliente HTTP
+        tarea_evaluaciones.cancel()
+        await asyncio.gather(tarea_avisos, tarea_temperatura, tarea_seguimiento, tarea_recordatorios, tarea_buydepa, tarea_evaluaciones, return_exceptions=True)   # un envío a medias termina de cancelarse antes de cerrar el cliente HTTP
         await cerrar_http()
         await cerrar_anthropic()
         user_cache.vaciar()
@@ -261,6 +265,7 @@ app.include_router(documentos_router)
 
 app.include_router(directorio_admin_router)   # editor del directorio de subsidios (solo el dueño)
 app.include_router(comisiones_router)   # calculadora de comisiones (planes por proyecto)
+app.include_router(tickets_router)   # ticketera: reportes de errores y mejoras que revisa el owner
 app.include_router(gasto_router)   # pestaña «Gasto» del panel de administración (IA y WhatsApp por cliente)
 app.include_router(llamadas_router)   # registro de llamadas a un cliente («Registré una llamada»)
 app.include_router(paginas_router)

@@ -15,7 +15,7 @@ from app.clients.supabase_storage import _descargar_documento_storage, _eliminar
 from app.clients.whatsapp import detalle_error_meta, explicar_error_meta, send_whatsapp_template
 from app.core.config import get_settings
 from app.core.cuerpo_opcional import _cuerpo_opcional_ilegible
-from app.core.errors import respuesta_error
+from app.core.errors import AppError, respuesta_error
 from app.core.permisos import _solo_admin
 from app.core.utilidades import _normalize_phone
 from app.services.avisos import _notificar_recordatorio_estado
@@ -23,6 +23,8 @@ from app.services.clientes_datos import marcar_en_evaluacion
 from app.services.documentos import _CAMPOS_CALIFICACION, documentos_pendientes
 from app.services.documentos_prospecto import insertar_documento, obtener_documentos_prospecto
 from app.services.evaluacion_email import CONDICION_LABEL, _enviar_email_evaluacion
+from app.services import codeudor as cod
+from app.services import evaluacion_programada as ep
 from app.services import recordatorios
 from app.services.prospectos import actualizar_datos_prospecto, upsert_prospecto
 from datetime import datetime, timedelta, timezone
@@ -101,7 +103,7 @@ TIPOS_VALIDOS = {
     "liquidacion_sueldo", "certificado_afp", "carnet_identidad",
     "antiguedad_laboral", "libreta_ahorro", "informe_deudas", "otro",
     "cedula_complementador", "liquidaciones_complementador",
-    "certificado_afp_complementador", "antiguedad_laboral_complementador",
+    "certificado_afp_complementador", "antiguedad_laboral_complementador", "informe_deudas_complementador",
 }
 
 
@@ -121,6 +123,7 @@ TIPOS_DOCUMENTO_RECLASIFICABLES: Dict[str, str] = {
     "liquidaciones_complementador":        "Liquidaciones del complementador",
     "certificado_afp_complementador":      "Certificado de AFP del complementador",
     "antiguedad_laboral_complementador":   "Antigüedad laboral del complementador",
+    "informe_deudas_complementador":       "Informe de deudas CMF del complementador",
     "informe_deudas":               "Informe de deudas",
     "otro":                         "Sin clasificar",
 }
@@ -433,6 +436,11 @@ async def api_preview_evaluacion(cliente_id: int, request: Request):
         "libreta_ahorro": "Libreta de ahorro",
         "informe_deudas": "Informe de deudas",
         "antiguedad_laboral": "Antigüedad laboral",
+        "cedula_complementador": "Cédula del codeudor",
+        "liquidaciones_complementador": "Liquidaciones del codeudor",
+        "certificado_afp_complementador": "Certificado AFP del codeudor",
+        "antiguedad_laboral_complementador": "Antigüedad laboral del codeudor",
+        "informe_deudas_complementador": "Informe de deudas CMF del codeudor",
         "otro": "Otro documento",
     }
     from collections import Counter
@@ -466,6 +474,7 @@ async def api_preview_evaluacion(cliente_id: int, request: Request):
             "ahorro_uf":     ahorro_f,
             "monto_credito": monto_credito,
         },
+        "codeudor": cod.para_mostrar(await cod.leer(cliente_id)),
         "documentos": docs_resumen,
         "total_docs": len(docs),
     }
@@ -501,6 +510,23 @@ async def api_enviar_evaluacion(cliente_id: int, request: Request):
             _cuerpo_opcional_ilegible(request, "api_enviar_evaluacion", e_body)
         ejecutivos_emails = body.get("ejecutivos") or None
         nota = (body.get("nota") or "").strip()[:500] or None
+        programar = body.get("programar")
+        if programar is not None:                       # «Enviar en horario laboral» o a una fecha y hora: queda programada y la manda el ciclo de cada minuto
+            if not isinstance(programar, dict):
+                raise AppError("Elige cuándo enviar la evaluación.", 400)
+            ahora_utc = datetime.now(timezone.utc)
+            modo = programar.get("modo")
+            if modo == "laboral":
+                momento = ep.proxima_apertura(ahora_utc)
+            elif modo == "fecha":
+                momento = ep.momento_elegido(programar.get("fecha"), programar.get("hora"), ahora_utc)
+            else:
+                raise AppError("Elige cuándo enviar la evaluación.", 400)
+            if momento > ahora_utc + ep.MARGEN:
+                await ep.validar(cliente_id, ejecutivos_emails)
+                await ep.programar(cliente_id, perfil["id"], momento, ejecutivos_emails, nota)
+                return {"ok": True, "programada": True, "enviar_en": momento.isoformat(), "cuando": ep.texto_momento(momento)}
+            # ya estamos en horario laboral (o la hora es ahora mismo): se envía al tiro, como siempre
         result = await _enviar_email_evaluacion(
             cliente_id, usuario=perfil, ejecutivos_emails=ejecutivos_emails, nota=nota
         )
@@ -512,7 +538,74 @@ async def api_enviar_evaluacion(cliente_id: int, request: Request):
         _evaluaciones_en_curso.pop(cliente_id, None)
 
 
+@router.get("/api/clientes/{cliente_id}/evaluacion-programada")
+async def api_estado_evaluacion_programada(cliente_id: int, request: Request):
+    """Si este cliente tiene una evaluación programada pendiente (o falló la última), y si la programación está disponible."""
+    perfil = await _get_usuario_actual(request)
+    if not perfil:
+        return Response(content="Unauthorized", status_code=401)
+    denegado = await exigir_cliente(perfil, cliente_id)
+    if denegado:
+        return denegado
+    try:
+        return await ep.estado_de(cliente_id)
+    except Exception as e:
+        return respuesta_error(e, contexto="api_estado_evaluacion_programada")
+
+
+@router.delete("/api/clientes/{cliente_id}/evaluacion-programada")
+async def api_cancelar_evaluacion_programada(cliente_id: int, request: Request):
+    """Cancela la evaluación programada pendiente de este cliente."""
+    perfil = await _get_usuario_actual(request)
+    if not perfil:
+        return Response(content="Unauthorized", status_code=401)
+    denegado = await exigir_cliente(perfil, cliente_id)
+    if denegado:
+        return denegado
+    try:
+        await ep.cancelar(cliente_id)
+        return {"ok": True}
+    except Exception as e:
+        return respuesta_error(e, contexto="api_cancelar_evaluacion_programada")
+
+
 TEMPLATE_RECORDATORIO_WA = get_settings().template_recordatorio_wa
+
+
+@router.get("/api/clientes/{cliente_id}/codeudor")
+async def api_leer_codeudor(cliente_id: int, request: Request):
+    """El codeudor guardado de este cliente (o ``null``) y las relaciones que se pueden elegir."""
+    perfil = await _get_usuario_actual(request)
+    if not perfil:
+        return Response(content="Unauthorized", status_code=401)
+    denegado = await exigir_cliente(perfil, cliente_id)
+    if denegado:
+        return denegado
+    return {"codeudor": await cod.leer(cliente_id), "relaciones": [{"valor": k, "etiqueta": v} for k, v in cod.RELACIONES.items()]}
+
+
+@router.put("/api/clientes/{cliente_id}/codeudor")
+async def api_guardar_codeudor(cliente_id: int, request: Request):
+    """Guarda el codeudor (``{"codeudor": {nombre, apellido, relacion}}``) o lo quita (``{"codeudor": null}``)."""
+    perfil = await _get_usuario_actual(request)
+    if not perfil:
+        return Response(content="Unauthorized", status_code=401)
+    denegado = await exigir_cliente(perfil, cliente_id)
+    if denegado:
+        return denegado
+    try:
+        cuerpo = await request.json()
+    except ValueError:
+        return Response(content="No se pudo leer la solicitud.", status_code=400, media_type="text/plain")
+    try:
+        limpio = cod.limpiar(cuerpo.get("codeudor") if isinstance(cuerpo, dict) else None)
+        prospecto = await _obtener_o_crear_prospecto(cliente_id)
+        if not prospecto:
+            return Response(content="El cliente no existe o no tiene teléfono.", status_code=404, media_type="text/plain")
+        await cod.guardar(prospecto, limpio)
+        return {"ok": True, "codeudor": limpio}
+    except Exception as e:
+        return respuesta_error(e, contexto="api_guardar_codeudor")
 
 
 @router.post("/api/clientes/{cliente_id}/recordatorio-wa")

@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional
 from app.clients.supabase import _supabase_request
 from app.core.errors import mensaje_publico
 from app.core.utilidades import _norm_row, _norm_row_keys, _normalize_phone
+from app.services import duplicados as dup
 from app.services.carga_clientes import asignador
 from app.services.aviso_leads_nuevos import avisar as avisar_leads_nuevos
 from app.services.proyectos import _buscar_id_proyecto
@@ -70,7 +71,9 @@ async def importar_clientes_stream(*, text, delimiter, is_serviu, empresa_id, pr
     """``reparto`` = [(usuario_id, cantidad)…]: los clientes creados se asignan en bloques seguidos, en el orden del archivo (sin reparto, todos a ``usuario_id``).
     ``acceso`` = ``None`` (administración: cualquier proyecto) o ``{"proyectos": {...}, "inmobiliarias": {...}}`` con los ids que el ejecutivo puede usar: una fila que apunte (por el nombre de la
     columna «Proyecto») a otro proyecto se rechaza con su propio mensaje.
-    ``simular=True`` hace todo menos escribir: es la revisión previa del archivo (cuántos se cargarían, a qué proyectos, cuántos duplicados y errores)."""
+    ``simular=True`` hace todo menos escribir: es la revisión previa del archivo (cuántos se cargarían, a qué proyectos, cuántos duplicados y errores).
+    Duplicados (teléfono que ya existe): administración (``acceso is None``) reasigna los que su ejecutivo no ha trabajado (ver ``app/services/duplicados.py``); una persona que no es de administración recibe «cliente ya
+    asignado: solicita al administrador revisar el caso» y no se toca nada. ``actor_id`` = quien sube el archivo."""
     try:
         proyecto_params: Dict[str, str] = {"select": "id,nombre,nombres_csv,inmobiliaria_id"}
         if empresa_id:
@@ -103,6 +106,7 @@ async def importar_clientes_stream(*, text, delimiter, is_serviu, empresa_id, pr
         phones_existentes: set = set()
         ids_existentes: Dict[str, List[Any]] = {}               # teléfono → ids de los clientes que ya existían (para marcar a los que volvieron a cotizar)
         recotizaron: set = set()                                # teléfonos de clientes que ya existían y vienen de nuevo en el archivo
+        info_existentes: Dict[str, List[Dict[str, Any]]] = {}   # teléfono → filas de los clientes que ya existían (dueño, estado, fechas)
         if phones_csv:
             phones_list = list(phones_csv)
             LOTE_TELEFONOS = 250
@@ -110,12 +114,13 @@ async def importar_clientes_stream(*, text, delimiter, is_serviu, empresa_id, pr
                 lote = phones_list[i:i + LOTE_TELEFONOS]
                 phones_in = ",".join(lote)
                 batch = await _supabase_request("GET", "/Cliente",
-                    params={"Telefono": f"in.({phones_in})", "select": "id,Telefono"},
+                    params={"Telefono": f"in.({phones_in})", "select": dup.COLUMNAS_CLIENTE},
                 ) or []
                 phones_existentes.update(r["Telefono"] for r in batch if r.get("Telefono"))
                 for r in batch:
                     if r.get("Telefono") and r.get("id") is not None:
                         ids_existentes.setdefault(r["Telefono"], []).append(r["id"])
+                        info_existentes.setdefault(r["Telefono"], []).append(r)
 
         # Resolver proyecto fijo (para SERVIU y para CSVs sin columna Proyecto)
         proyecto_fijo = None
@@ -127,6 +132,12 @@ async def importar_clientes_stream(*, text, delimiter, is_serviu, empresa_id, pr
 
         creados, duplicados, errores, ids_creados = 0, [], [], []
         siguiente_usuario = asignador(usuario_id, reparto)
+        es_admin = acceso is None                        # administración (owner y administradores): la única que puede reasignar
+        veredictos: Dict[Any, Dict[str, Any]] = {}
+        if es_admin and info_existentes:
+            veredictos = await dup.evaluar([f for filas in info_existentes.values() for f in filas])
+        reasignaciones: List[Dict[str, Any]] = []        # duplicados que se reasignarán
+        ya_en_cola: set = set()
         por_proyecto: Dict[str, int] = {}
         asignados: Dict[str, int] = {}
         pendientes: List[Dict[str, Any]] = []            # clientes válidos esperando su paquete (se crean de a ``TAMANO_PAQUETE``)
@@ -189,6 +200,39 @@ async def importar_clientes_stream(*, text, delimiter, is_serviu, empresa_id, pr
                     phones_existentes.discard(p["telefono"])      # no quedó en la base: un teléfono repetido más abajo ya no sería «duplicado» de este
                     errores.append({"fila": p["fila"], "motivo": mensaje_publico(dato, "api_importar_clientes (fila)")})
 
+        async def manejar_duplicado(fila, nombre, telefono, datos_raw, resolver_proyecto):
+            """Un teléfono que ya existe (en la base o antes en este mismo archivo). Ver la regla en el docstring de la función."""
+            recotizaron.add(telefono)
+            entrada = {"fila": fila, "nombre": nombre, "telefono": telefono, "datos": datos_raw}
+            filas_ex = info_existentes.get(telefono) or []
+            if filas_ex and not es_admin:
+                suyo = all(str(f.get("usuario_id")) == str(actor_id) for f in filas_ex)
+                entrada.update({"resultado": "ya_tuyo" if suyo else "ya_asignado", "motivo": "Ya lo tienes asignado." if suyo else dup.MENSAJE_YA_ASIGNADO})
+            elif filas_ex:
+                reasignado, quedan = False, []
+                for f in filas_ex:
+                    v = veredictos.get(f["id"]) or {}
+                    if f["id"] in ya_en_cola:
+                        quedan.append("ya se reasignó en esta carga")
+                    elif not v.get("reasignable"):
+                        quedan.append("ya tiene ejecutivo y tuvo movimiento en los últimos 7 días" if not v.get("sin_datos") else "no se pudo revisar su movimiento")
+                    else:
+                        destino = siguiente_usuario()
+                        if destino is None or str(destino) == str(f.get("usuario_id")):
+                            quedan.append("la carga lo deja con el mismo ejecutivo" if destino else "la carga va sin asignar")
+                            continue
+                        try:
+                            proyecto_destino = await resolver_proyecto()
+                        except Exception:
+                            proyecto_destino = None
+                        ya_en_cola.add(f["id"])
+                        reasignaciones.append({"id": f["id"], "nuevo_usuario": destino, "proyecto_id": proyecto_destino, "proyecto_anterior": f.get("proyecto_id"),
+                                               "anterior_id": f.get("usuario_id"), "anterior": "", "motivo": dup.motivo_texto(v), "nombre": nombre, "telefono": telefono})
+                        reasignado = True
+                entrada.update({"resultado": "reasignado" if reasignado else "se_queda",
+                                "motivo": "Se reasigna: " + dup.motivo_texto(veredictos.get(filas_ex[0]["id"]) or {}) if reasignado else "; ".join(dict.fromkeys(quedan))})
+            duplicados.append(entrada)
+
         reader = csv.DictReader(io.StringIO(text, newline=""), delimiter=delimiter)
 
         n_filas = 0
@@ -229,9 +273,9 @@ async def importar_clientes_stream(*, text, delimiter, is_serviu, empresa_id, pr
                         errores.append({"fila": fila, "nombre": nombre,
                                         "motivo": "Proyecto no encontrado", "datos": datos_raw})
                     elif telefono in phones_existentes:
-                        recotizaron.add(telefono)
-                        duplicados.append({"fila": fila, "nombre": nombre,
-                                           "telefono": telefono, "datos": datos_raw})
+                        async def _proyecto_serviu():
+                            return proyecto_serviu["id"]
+                        await manejar_duplicado(fila, nombre, telefono, datos_raw, _proyecto_serviu)
                     else:
                         asignar_a = siguiente_usuario()
                         encolar({
@@ -283,9 +327,10 @@ async def importar_clientes_stream(*, text, delimiter, is_serviu, empresa_id, pr
                     elif not nombre_proyecto and not proyecto_fijo:
                         errores.append({"fila": fila, "nombre": nombre, "motivo": "Proyecto vacío (agrega columna Proyecto o importa desde dentro de un proyecto)", "datos": datos_raw})
                     elif telefono in phones_existentes:
-                        recotizaron.add(telefono)
-                        duplicados.append({"fila": fila, "nombre": nombre,
-                                           "telefono": telefono, "datos": datos_raw})
+                        async def _proyecto_fila():
+                            p = proyecto_resuelto or (await _buscar_id_proyecto(nombre_proyecto, todos_proyectos) if nombre_proyecto else None)
+                            return p["id"] if p else None
+                        await manejar_duplicado(fila, nombre, telefono, datos_raw, _proyecto_fila)
                     else:
                         if not proyecto_resuelto:
                             proyecto_resuelto = await _buscar_id_proyecto(nombre_proyecto, todos_proyectos)
@@ -324,9 +369,20 @@ async def importar_clientes_stream(*, text, delimiter, is_serviu, empresa_id, pr
             await vaciar()                               # el último paquete, aunque no esté completo
             yield f"data: {json.dumps({'t':'prog','n':n_filas,'total':total,'creados':creados,'dups':len(duplicados),'errs':len(errores)})}\n\n"
         errores.sort(key=lambda e: e["fila"])            # los de un paquete se anotan al cerrarlo: se dejan en el orden del archivo
+        reasignadas: List[Dict[str, Any]] = reasignaciones
+        fallidas_reasignar = 0
+        if reasignaciones and not simular:
+            nombres = await dup.nombres_de_usuarios(r["anterior_id"] for r in reasignaciones)
+            for r in reasignaciones:
+                r["anterior"] = nombres.get(str(r["anterior_id"]), "")
+            resultado = await dup.aplicar(reasignaciones, lote_carga)
+            reasignadas, fallidas_reasignar = resultado["hechas"], resultado["fallidas"]
+        for r in reasignadas:
+            asignados[str(r["nuevo_usuario"] or "")] = asignados.get(str(r["nuevo_usuario"] or ""), 0) + 1       # cuentan como «leads nuevos» de quien los recibe
         if recotizaron and not simular:
             await marcar_recotizados([i for t in recotizaron for i in ids_existentes.get(t, [])], lote_carga)
-        final = {'t': 'done', 'ok': True, 'creados': creados, 'duplicados': len(duplicados), 'errores': len(errores), 'detalle_errores': errores, 'detalle_duplicados': duplicados, 'ids_creados': ids_creados}
+        final = {'t': 'done', 'ok': True, 'creados': creados, 'duplicados': len(duplicados), 'errores': len(errores), 'detalle_errores': errores, 'detalle_duplicados': duplicados, 'ids_creados': ids_creados,
+                 'reasignados': len(reasignadas), 'detalle_reasignados': [{"nombre": r["nombre"], "telefono": r["telefono"], "motivo": r["motivo"]} for r in reasignadas], 'fallidos_reasignar': fallidas_reasignar}
         if reparto:
             final['asignados'] = asignados                       # cuántos le tocaron a cada persona (clave vacía = sin asignar)
         if simular:

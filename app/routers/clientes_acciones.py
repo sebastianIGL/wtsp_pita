@@ -54,7 +54,7 @@ async def api_analizar_importacion(request: Request, file: UploadFile = File(...
     total = contar_filas(texto)
     final: Dict[str, Any] = {}
     async for pedazo in importar_clientes_stream(text=texto, delimiter=separador, is_serviu=es_serviu, empresa_id=empresa_id, proyecto_id=proyecto_id, usuario_id=perfil["id"],
-                                                 lote_carga="", total=total, simular=True, acceso=acceso_de(perfil)):
+                                                 lote_carga="", total=total, simular=True, acceso=acceso_de(perfil), actor_id=perfil["id"]):
         if pedazo.startswith("data: "):
             evento = json.loads(pedazo[6:])
             if evento.get("t") in ("done", "error"):
@@ -62,12 +62,16 @@ async def api_analizar_importacion(request: Request, file: UploadFile = File(...
     if final.get("t") != "done":
         return Response(content=final.get("msg") or "No se pudo revisar el archivo.", status_code=500, media_type="text/plain")
     se_cargan = int(final.get("creados") or 0)
+    se_reasignan = int(final.get("reasignados") or 0)              # solo administración reasigna duplicados; para el resto es siempre 0
+    a_asignar = se_cargan + se_reasignan                           # lo que hay que repartir entre personas: los nuevos y los duplicados que se reasignarían
     ejecutivos = await ejecutivos_disponibles(proyecto_id) if _solo_admin(perfil) else []
     return {
-        "formato": "serviu" if es_serviu else "general", "total": total, "se_cargan": se_cargan, "duplicados": final["duplicados"], "con_errores": final["errores"],
-        "errores": final["detalle_errores"][:20], "duplicados_ejemplo": final["detalle_duplicados"][:5], "por_proyecto": final.get("por_proyecto") or {},
+        "formato": "serviu" if es_serviu else "general", "total": total, "se_cargan": se_cargan, "se_reasignan": se_reasignan, "a_asignar": a_asignar,
+        "duplicados": final["duplicados"], "con_errores": final["errores"],
+        "errores": final["detalle_errores"][:20], "duplicados_ejemplo": final["detalle_duplicados"][:5], "reasignan_ejemplo": final.get("detalle_reasignados", [])[:5],
+        "por_proyecto": final.get("por_proyecto") or {},
         "limite_recomendado": RECOMENDADO_POR_PERSONA, "ejecutivos": ejecutivos,
-        "recomendacion": recomendar(se_cargan, len([e for e in ejecutivos if e["rol"] == "ejecutivo"])),
+        "recomendacion": recomendar(a_asignar, len([e for e in ejecutivos if e["rol"] == "ejecutivo"])),
     }
 
 
