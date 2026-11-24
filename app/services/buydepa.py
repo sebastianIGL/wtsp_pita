@@ -378,6 +378,16 @@ async def _sincronizar_imagenes_depa(existente: Dict[str, Any], imagenes: List[s
     return True
 
 
+async def _quitar_sala_piloto_depa(existente: Dict[str, Any]) -> bool:
+    """Los departamentos creados antes tenían ``tiene_piloto = true`` (error): se corrige en la próxima corrida. Solo escribe si está en verdadero."""
+    if not existente.get("tiene_piloto"):
+        return False
+    await _supabase_request("PATCH", "/Proyecto",
+        params={"id": f"eq.{existente['id']}"}, json={"tiene_piloto": False},
+        extra_headers={"Prefer": "return=minimal"})
+    return True
+
+
 async def _actualizar_stock_proyecto(proyecto_id: Any, disponible: bool) -> None:
     """Refleja la disponibilidad en el stock de la (única) EtapaTipologia del proyecto."""
     etapas = await _supabase_request("GET", "/Etapa",
@@ -437,7 +447,7 @@ async def _sincronizar_buydepa(usuario_id: Optional[str], origen: str):
     existentes = await _supabase_request("GET", "/Proyecto",
         params={"inmobiliaria_id": f"eq.{BUYDEPA_INMOBILIARIA_ID}",
                 "fuente_externo_id": "not.is.null",
-                "select": "id,nombre,codigo,imagen_url,imagenes,fuente_externo_id,activo"}) or []
+                "select": "id,nombre,codigo,imagen_url,imagenes,fuente_externo_id,activo,tiene_piloto"}) or []
     existentes_por_id = {e["fuente_externo_id"]: e for e in existentes}
     activos_al_inicio = sum(1 for e in existentes if e.get("activo"))
     uf_clp = await _obtener_valor_uf()
@@ -475,6 +485,8 @@ async def _sincronizar_buydepa(usuario_id: Optional[str], origen: str):
                         hubo_cambio = True
                     if await _normalizar_codigo_depa(existente, fuente_id):
                         hubo_cambio = True
+                    if await _quitar_sala_piloto_depa(existente):
+                        hubo_cambio = True
                     if await _sincronizar_imagenes_depa(existente, _imagenes_buydepa(item.get("images"))):
                         hubo_cambio = True
                     if await _sincronizar_precio_depa(existente, item, uf_clp, fuente_id):
@@ -499,7 +511,7 @@ async def _sincronizar_buydepa(usuario_id: Optional[str], origen: str):
                         "imagenes": imagenes,
                         "ahorro_minimo_uf": ahorro_min,
                         "valor_reserva_clp": None, "valor_reserva_uf": None,
-                        "tiene_piloto": True,
+                        "tiene_piloto": False,                  # un departamento usado no tiene sala piloto
                         "acepta_ds19": False, "acepta_ds1_t23": False,
                         "condicion_propiedad": "semi-nueva",
                         "activo": disponible,

@@ -82,15 +82,24 @@ async def generar_respuesta_ia(
     proyecto_estac_obligatorio = p.get("estacionamiento_obligatorio")
     proyecto_notas             = p.get("notas") or ""
     proyecto_acepta_ds19       = p.get("acepta_ds19") or False
-    proyecto_monto_subsidio    = _tip_monto_bot or 700
+    # El monto del subsidio solo existe si el proyecto acepta subsidio Y la tipología trae un monto real. Nunca se inventa uno (antes salían 700 UF, también en proyectos sin subsidio).
+    _acepta_subsidio           = bool(p.get("acepta_ds19") or p.get("acepta_ds1_t23"))
+    _monto_subsidio_num        = _tip_monto_bot if (_acepta_subsidio and _tip_monto_bot and _tip_monto_bot > 0) else None
+    if _monto_subsidio_num:
+        proyecto_monto_subsidio = f"{int(_monto_subsidio_num) if float(_monto_subsidio_num).is_integer() else _monto_subsidio_num} UF"
+    else:
+        proyecto_monto_subsidio = "un monto por confirmar" if _acepta_subsidio else "no aplica (el proyecto no tiene subsidio)"
+    _es_semi_nueva             = p.get("condicion_propiedad") == "semi-nueva"
     proyecto_acepta_ds1t23     = p.get("acepta_ds1_t23") or False
     proyecto_subsidio_ds1t23   = p.get("subsidio_ds1_t23_uf") or ""
     proyecto_tipologias        = _tips_bot if p.get("id") else []
+    if not _acepta_subsidio:                       # sin subsidio no se le entregan al bot montos ni tipos de subsidio sueltos en las tipologías
+        proyecto_tipologias = [{k: v for k, v in t.items() if k not in ("monto_subsidio", "tipo_subsidio")} for t in proyecto_tipologias]
 
     # Construir bloque de subsidio según lo que acepta el proyecto
     subsidios_lineas = []
     if proyecto_acepta_ds19:
-        subsidios_lineas.append(f"DS19: {proyecto_monto_subsidio} UF")
+        subsidios_lineas.append(f"DS19: {proyecto_monto_subsidio}")
     if proyecto_acepta_ds1t23:
         monto_ds1t23 = proyecto_subsidio_ds1t23 or _tip_monto_bot or ""
         subsidios_lineas.append(f"DS1 T2/T3 (adjudicado){f': {monto_ds1t23} UF' if monto_ds1t23 else ''}")
@@ -119,7 +128,13 @@ async def generar_respuesta_ia(
     # Condición de pago del ahorro: calculada en código a partir de Etapa.estado/num_cuotas
     # (única fuente de verdad) — se inyecta como frase fija en DATOS DEL PROYECTO para que el
     # bot no tenga que inferir/inventar si es "al contado" o "en cuotas durante la construcción".
-    if tipo_entrega_proyecto == "entrega_inmediata":
+    if _es_semi_nueva:
+        # Una vivienda semi-nueva puede pagar el pie de una vez o en cuotas (según el esquema del vendedor): el bot no lo afirma, lo confirma el ejecutivo.
+        condicion_pago_ahorro = (
+            f"El ahorro (pie) de {proyecto_ahorro_minimo} UF: la forma de pago (de una vez o en cuotas) la confirma el ejecutivo. "
+            f"NO afirmes que se paga de una sola vez ni que se paga en cuotas."
+        )
+    elif tipo_entrega_proyecto == "entrega_inmediata":
         condicion_pago_ahorro = (
             f"El ahorro de {proyecto_ahorro_minimo} UF se paga DE UNA SOLA VEZ "
             f"(proyecto de entrega inmediata — NO se paga en cuotas ni durante construcción)."
@@ -137,8 +152,11 @@ async def generar_respuesta_ia(
         _precios = [t.get("valor_uf") for t in proyecto_tipologias if t.get("valor_uf")]
         if _precios:
             _precio_min = min(_precios)
-            _credito_calc = round(_precio_min - proyecto_monto_subsidio - proyecto_ahorro_minimo)
-            _credito_uf_est = max(_credito_calc, 0)
+            if _acepta_subsidio and not _monto_subsidio_num:
+                pass                                           # acepta subsidio pero sin monto cargado: no se inventa → «consultar»
+            else:
+                _credito_calc = round(_precio_min - (_monto_subsidio_num or 0) - proyecto_ahorro_minimo)
+                _credito_uf_est = max(_credito_calc, 0)
     _dividendo_est: Any = round(_credito_uf_est * 213) if isinstance(_credito_uf_est, (int, float)) else "consultar"
     _renta_min_est: Any = round(_dividendo_est * 4) if isinstance(_dividendo_est, (int, float)) else "consultar"
 
@@ -149,7 +167,7 @@ async def generar_respuesta_ia(
         f"Ubicación: {proyecto_ubicacion}\n"
         f"Fecha entrega: {proyecto_fecha_entrega}\n"
         f"Tipo de entrega: {tipo_entrega_proyecto}\n"
-        f"Monto subsidio: {proyecto_monto_subsidio} UF\n"
+        f"Monto subsidio: {proyecto_monto_subsidio}\n"
         f"Ahorro mínimo: {proyecto_ahorro_minimo} UF\n"
         f"Condición de pago del ahorro: {condicion_pago_ahorro}\n"
         f"Crédito estimado: {_credito_uf_est} UF\n"
@@ -235,8 +253,8 @@ Notas del proyecto:  {proyecto_notas}
   (precio, fecha, estacionamiento, etc.) sin inventar información.
 - Sobre cómo se paga el ahorro (al contado vs en cuotas durante construcción):
   usa EXCLUSIVAMENTE lo que dice "Cómo se paga el ahorro" arriba. NUNCA asumas
-  que es "en cuotas durante la construcción" por defecto — varios proyectos son
-  de entrega inmediata y el ahorro se paga de una sola vez. No contradigas ese dato.
+  que es "en cuotas durante la construcción" por defecto, ni que es "de una sola
+  vez" por defecto: depende del proyecto. No contradigas ese dato.
 - NUNCA menciones nombres de empresas, constructoras o inmobiliarias que no estén
   explícitamente en los datos del sistema. Si no tienes la información, di que la
   coordinarás con el equipo a cargo, sin inventar nombres.

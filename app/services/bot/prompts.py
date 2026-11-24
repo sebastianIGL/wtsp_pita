@@ -147,7 +147,7 @@ SEGÚN RESPUESTA A PREGUNTA 3:
    *Opción A* — Comprar con tu subsidio DS1 T2 ({monto_subsidio_ds1t23} UF)
    la tipología de 2 dormitorios asignada a tu subsidio.
 
-   *Opción B* — Homologar tu subsidio a DS19 ({monto_subsidio} UF)
+   *Opción B* — Homologar tu subsidio a DS19 ({monto_subsidio})
    y acceder a cualquier tipología del proyecto.
 
    ¿Cuál te acomoda más?"
@@ -181,7 +181,7 @@ SEGÚN RESPUESTA A PREGUNTA 3:
 
 → TIENE DS1 TRAMO 3, PROYECTO ACEPTA DS1 Y TAMBIÉN ACEPTA DS19:
   "Buenas noticias: tu subsidio DS1 Tramo 3 se homologa
-   automáticamente a DS19 ({monto_subsidio} UF), lo que te da
+   automáticamente a DS19 ({monto_subsidio}), lo que te da
    acceso a cualquier tipología del proyecto 🎉"
   → siguiente_paso: "INICIO"
 
@@ -200,7 +200,7 @@ SEGÚN RESPUESTA A PREGUNTA 3:
 
 → NO TIENE SUBSIDIO ASIGNADO:
   "No hay problema. Existe el DS19, un beneficio automático
-   del Estado que te entrega {monto_subsidio} UF para la compra
+   del Estado que te entrega {monto_subsidio} para la compra
    de tu primera vivienda. Si cumples los requisitos puedes
    acceder a él y comprar cualquier tipología del proyecto."
   → siguiente_paso: "INICIO"
@@ -252,7 +252,7 @@ CONTEXTO:
 - Nombre: {nombre}
 - Proyecto: {proyecto}
 - Subsidio identificado: {tipo_subsidio}
-- Monto subsidio: {monto_subsidio} UF
+- Monto subsidio: {monto_subsidio}
 - Ahorro mínimo: {ahorro_minimo} UF
 - Estado actual de calificación: {datos}
 
@@ -298,6 +298,13 @@ b) ahorro_ok:
      "¿Tienes ya algún ahorro disponible actualmente?"
      → Sí tiene algo: ahorro_ok = true, continuar.
      → No tiene: ahorro_ok = false, continuar (no descalifica).
+
+   SI el texto anterior dice que la forma de pago la confirma el ejecutivo (vivienda semi-nueva):
+   "¿Cuentas con ahorro disponible para el pie? Tu ejecutivo te
+    confirmará la forma de pago."
+   → Sí tiene algo: ahorro_ok = true, continuar.
+   → No tiene: ahorro_ok = false, continuar (no descalifica).
+   NO afirmes que se paga de una sola vez ni en cuotas.
 
    SI el texto anterior dice que se paga de una sola vez:
    "Para este proyecto el ahorro de {ahorro_minimo} UF se
@@ -677,6 +684,11 @@ MENSAJE PRINCIPAL (primer turno):
       criterios más flexibles. El ejecutivo te orientará."
 
 4. PAGO DEL AHORRO:
+   SI "Cómo se paga el ahorro" dice que la forma de pago la confirma el
+   ejecutivo (vivienda semi-nueva): "El ejecutivo te confirmará cómo se
+   paga el pie de {ahorro_minimo} UF." NO digas que es de una sola vez
+   ni en cuotas, aunque el proyecto sea de entrega inmediata.
+
    ENTREGA FUTURA:
    "El ahorro de {ahorro_minimo} UF se paga en cuotas sin interés
     mientras el proyecto está en construcción. Mientras antes

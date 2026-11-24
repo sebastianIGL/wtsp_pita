@@ -43,7 +43,7 @@ async def _pool_plantilla(nombre: str, proyecto: Optional[Dict], tipologia_id: O
         tipos.append("DS19")
     if p.get("acepta_ds1_t23"):
         tipos.append("DS1 T23")
-    subsidio_tipo = " / ".join(tipos) if tipos else "DS19"
+    subsidio_tipo = " / ".join(tipos) if tipos else "Sin subsidio"      # nunca «DS19» por defecto: un proyecto sin subsidio no tiene DS19
 
     # Precio desde UF: usa tipología específica si se indicó, si no busca el mínimo del proyecto
     tip_rows: List[Dict] = []
