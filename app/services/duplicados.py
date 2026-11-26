@@ -1,17 +1,18 @@
 """Clientes que ya existen y vuelven a venir en una carga de Excel: ¿se pueden reasignar?
 
-Reglas (operaciones, 2026-11-23):
+Reglas (ajustadas el 2026-11-26 tras reasignar 118 clientes que sus ejecutivos sí estaban trabajando):
 
 * Solo administración (owner y administradores) reasigna. Si una persona que NO es de administración sube un cliente que ya existe, no se toca nada: se le dice que el cliente ya está asignado y que pida a
   administración revisar el caso (nunca se le dice a quién pertenece).
-* Cuando sube administración, un duplicado se reasigna si su ejecutivo actual no lo ha trabajado. Basta UNA de estas razones:
-    1. **sin cambios hace 7 días o más**: ni cambio de estado, ni nota de una persona, ni llamada, ni cotización, ni mensaje del cliente, ni WhatsApp enviado, ni reasignación reciente;
-    2. **sigue en el estado inicial** («Sin contactar»): nadie lo ha avanzado;
-    3. **sin conversación**: el cliente nunca escribió y nunca se le registró una llamada. Esta razón no aplica a un cliente ya avanzado (enviando documentos, en evaluación, aprobado…): ese está en proceso.
-* Al reasignarlo pasa a quien corresponda según la carga (la persona elegida o el reparto), vuelve a «Sin contactar» (su reloj de atención parte de cero) y queda una nota del sistema con el ejecutivo anterior.
+* Un duplicado es reasignable ÚNICAMENTE si pasaron **7 días o más sin ningún cambio**: ni cambio de estado, ni nota de una persona, ni llamada, ni cotización, ni mensaje del cliente, ni WhatsApp enviado,
+  ni reasignación reciente (tampoco cuenta como cambio una nota del sistema). Antes también se reasignaba al que seguía en «Sin contactar» o «sin conversación»: se quitó, porque muchos ejecutivos
+  trabajan a sus clientes por teléfono o WhatsApp sin dejar rastro en el CRM, y esas dos razones los hacían parecer abandonados.
+* Nunca se reasigna por sorpresa: la revisión previa del archivo muestra la LISTA completa (quién, con qué ejecutivo está, hace cuántos días sin cambios) y solo se reasigna si administración la confirma
+  (``reasignar``). Sin confirmar, los duplicados se quedan con su ejecutivo.
+* Al reasignarlo pasa a quien corresponda según la carga (la persona elegida o el reparto), vuelve a «Sin contactar» (con el reloj de atención en cero) y queda una nota del sistema con el ejecutivo anterior.
   Si el archivo lo trae en otro proyecto, el cliente pasa a ese proyecto (y pierde la tipología, que era del proyecto anterior).
 
-Función de lectura (``evaluar``) y de escritura (``aplicar``) separadas: la revisión previa del archivo solo evalúa. Todo es de «mejor esfuerzo» con la base: un fallo se registra y la carga sigue.
+Función de lectura (``evaluar``) y de escritura (``aplicar``) separadas: la revisión previa solo evalúa. Todo es de «mejor esfuerzo» con la base: un fallo se registra y la carga sigue.
 """
 import asyncio
 import logging
@@ -24,8 +25,6 @@ from app.core.errors import mensaje_publico
 logger = logging.getLogger("wtsp_pita")
 
 DIAS_SIN_CAMBIOS = 7
-ESTADOS_INICIALES = (None, "", "sin_contactar")
-ESTADOS_AVANZADOS = frozenset({"enviando_docs", "por_evaluar", "en_evaluacion", "aprobado", "cotizacion_enviada"})
 COLUMNAS_CLIENTE = "id,Telefono,usuario_id,proyecto_id,estado_gestion,estado_gestion_en,primer_wtsp_en,creado_en,asignado_en"
 MENSAJE_YA_ASIGNADO = "Cliente ya asignado: solicita al administrador revisar el caso."
 _LOTE = 80
@@ -94,7 +93,7 @@ async def _movimientos(ids: List[int], limite: datetime) -> Dict[str, Dict[Any, 
 
 
 async def evaluar(clientes: List[Dict[str, Any]], ahora: Optional[datetime] = None) -> Dict[Any, Dict[str, Any]]:
-    """Para cada cliente existente (filas con ``COLUMNAS_CLIENTE``): ``{"reasignable": bool, "razones": [...], "dias_sin_cambios": int|None}``. Solo lee.
+    """Para cada cliente existente (filas con ``COLUMNAS_CLIENTE``): ``{"reasignable": bool, "razones": [...], "dias_sin_cambios": int|None, "ultimo_cambio": iso|None, "estado": str|None}``. Solo lee.
     Si una lectura de apoyo falla, ningún cliente se considera reasignable (no se mueve nada a ciegas)."""
     ahora = ahora or datetime.now(timezone.utc)
     limite = ahora - timedelta(days=DIAS_SIN_CAMBIOS)
@@ -112,15 +111,10 @@ async def evaluar(clientes: List[Dict[str, Any]], ahora: Optional[datetime] = No
         fechas += [mov["nota"].get(cid), mov["cotizacion"].get(cid), mov["llamada"].get(cid), mov["mensaje"].get(cid)]
         ultima = max((f for f in fechas if f), default=None)
         dias = (ahora - ultima).days if ultima else None
-        estado = c.get("estado_gestion") or None
         razones: List[str] = []
-        if ultima is None or ultima <= limite:
-            razones.append(f"sin cambios hace {dias} días" if dias is not None else "sin movimiento registrado")
-        if estado in ESTADOS_INICIALES:
-            razones.append("sigue en «Sin contactar»")
-        if estado not in ESTADOS_AVANZADOS and cid not in mov["mensaje"] and not mov["llamada_alguna"].get(cid):
-            razones.append("sin conversación")
-        salida[cid] = {"reasignable": bool(razones), "razones": razones, "dias_sin_cambios": dias}
+        if ultima is not None and ultima <= limite:          # sin ninguna fecha no se puede comprobar que pasaron 7 días: en la duda, no se reasigna
+            razones.append(f"sin cambios hace {dias} días")
+        salida[cid] = {"reasignable": bool(razones), "razones": razones, "dias_sin_cambios": dias, "ultimo_cambio": ultima.isoformat() if ultima else None, "estado": c.get("estado_gestion") or None}
     return salida
 
 

@@ -68,7 +68,7 @@ async def api_analizar_importacion(request: Request, file: UploadFile = File(...
     return {
         "formato": "serviu" if es_serviu else "general", "total": total, "se_cargan": se_cargan, "se_reasignan": se_reasignan, "a_asignar": a_asignar,
         "duplicados": final["duplicados"], "con_errores": final["errores"],
-        "errores": final["detalle_errores"][:20], "duplicados_ejemplo": final["detalle_duplicados"][:5], "reasignan_ejemplo": final.get("detalle_reasignados", [])[:5],
+        "errores": final["detalle_errores"][:20], "duplicados_ejemplo": final["detalle_duplicados"][:5], "reasignan_lista": final.get("lista_reasignan", []),
         "por_proyecto": final.get("por_proyecto") or {},
         "limite_recomendado": RECOMENDADO_POR_PERSONA, "ejecutivos": ejecutivos,
         "recomendacion": recomendar(a_asignar, len([e for e in ejecutivos if e["rol"] == "ejecutivo"])),
@@ -169,7 +169,8 @@ async def api_importar_clientes(request: Request, file: UploadFile = File(...), 
     return _SR(
         importar_clientes_stream(
             text=text, delimiter=delimiter, is_serviu=is_serviu, empresa_id=empresa_id, proyecto_id=proyecto_id,
-            usuario_id=usuario_id, lote_carga=lote_carga, total=total, reparto=reparto_validado, acceso=acceso_de(perfil), actor_id=perfil["id"]),
+            usuario_id=usuario_id, lote_carga=lote_carga, total=total, reparto=reparto_validado, acceso=acceso_de(perfil), actor_id=perfil["id"],
+            reasignar=request.query_params.get("reasignar") == "1" and _solo_admin(perfil)),           # reasignar duplicados: solo administración y solo si confirmó la lista de la revisión previa
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )

@@ -18,7 +18,7 @@
   const nf = new Intl.NumberFormat('es-CL')
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
   const num = n => nf.format(n)
-  const aNum = a => (a && a.a_asignar != null ? a.a_asignar : (a ? a.se_cargan : 0))      // lo que se reparte entre personas: los nuevos y los duplicados que se reasignan (la revisión de «repartir» no trae a_asignar)
+  const aNum = a => (a ? (a.a_asignar != null ? a.se_cargan + (est && est.reasignar ? (a.se_reasignan || 0) : 0) : a.se_cargan) : 0)      // lo que se reparte entre personas: los nuevos y, SOLO si administración confirmó la lista, los duplicados que se reasignan (la revisión de «repartir» no trae a_asignar)
 
   // ── Funciones puras (se prueban sin la página) ─────────────────────────────
   // Partes iguales; si no calza exacto, las primeras personas reciben uno más.
@@ -135,7 +135,7 @@
     montar()
     modal.style.setProperty('--cc-acento', opts.acento)
     est = { app: 'cargar', paso: 'archivo', archivo: null, analisis: null, proyectos: [], proyectoId: opts.contexto.proyecto_id ? String(opts.contexto.proyecto_id) : '', error: '',
-            modo: 'repartir', unaPersona: '', filas: [], confirmo: false, resultado: null, progreso: null, solicitud: 0 }
+            modo: 'repartir', unaPersona: '', filas: [], confirmo: false, reasignar: false, resultado: null, progreso: null, solicitud: 0 }
     cargando = false
     modal.hidden = false
     cargarProyectos()
@@ -268,14 +268,22 @@
     refrescarResumen()
   }
 
-  // Qué pasa con los clientes que ya existen: administración reasigna los que su ejecutivo no ha trabajado; el resto pide a administración revisar el caso.
+  // Qué pasa con los clientes que ya existen. Solo administración reasigna, solo los que llevan 7 días o más sin ningún cambio, y solo si ella confirma la lista completa que se muestra aquí.
+  const ESTADOS_ES = { sin_contactar: 'Sin contactar', primer_llamado: 'Primer llamado', primer_wtsp: 'Primer WhatsApp', interesado: 'Interesado', sin_rsh: 'Sin RSH', creando_rsh: 'Creando RSH', enviando_docs: 'Enviando docs',
+                       por_evaluar: 'Por evaluar', en_evaluacion: 'En evaluación', aprobado: 'Aprobado', cotizacion_enviada: 'Cotización enviada', no_interesado: 'No interesado', no_califica: 'No califica' }
   function bloqueDuplicados(a) {
     if (!a.duplicados) return ''
     if (!opts.esAdmin) return `<div class="cc-aviso" role="alert"><b>${num(a.duplicados)} ya existe${a.duplicados === 1 ? '' : 'n'} en el sistema</b> y no se cargará${a.duplicados === 1 ? '' : 'n'}. Si ya están asignados a otra persona, pide al administrador que revise el caso.</div>`
-    const ej = (a.reasignan_ejemplo || []).map(x => `<p style="margin:2px 0">• ${esc(x.nombre)}: ${esc(x.motivo)}</p>`).join('')
-    return a.se_reasignan ? `<div class="cc-info"><b>${num(a.se_reasignan)} de los ${num(a.duplicados)} duplicados se reasignarían</b> porque su ejecutivo actual no los ha trabajado (7 días sin cambios, sin contactar o sin conversación). Pasan a «Sin contactar» con la persona que elijas abajo. Los otros ${num(a.duplicados - a.se_reasignan)} se quedan con su ejecutivo.
-        ${ej ? `<details style="margin-top:6px"><summary class="cc-suave" style="cursor:pointer">Ver ejemplos</summary><div style="font-size:12px;margin-top:4px">${ej}</div></details>` : ''}</div>`
-      : `<div class="cc-info"><b>${num(a.duplicados)} duplicado${a.duplicados === 1 ? '' : 's'}</b>: todos tuvieron movimiento reciente, así que se quedan con su ejecutivo.</div>`
+    if (!a.se_reasignan) return `<div class="cc-info"><b>${num(a.duplicados)} duplicado${a.duplicados === 1 ? '' : 's'}</b>: ninguno lleva 7 días sin cambios, así que todos se quedan con su ejecutivo.</div>`
+    const lista = a.reasignan_lista || []
+    const htmlLista = lista.map(x => `<tr><td>${esc(x.nombre)}</td><td>${esc(x.ejecutivo)}</td><td>${esc(ESTADOS_ES[x.estado] || x.estado || '—')}</td><td style="text-align:right">${esc(x.dias == null ? '—' : x.dias)}</td></tr>`).join('')
+    return `<div class="cc-aviso" role="alert"><b>${num(a.se_reasignan)} de los ${num(a.duplicados)} duplicados llevan 7 días o más sin ningún cambio</b> y podrían pasar a otro ejecutivo (vuelven a «Sin contactar»). Los otros ${num(a.duplicados - a.se_reasignan)} se quedan con su ejecutivo.
+        <b>Revisa la lista:</b> un ejecutivo puede estar trabajando un cliente por teléfono o WhatsApp sin dejar rastro en el CRM.
+        <div style="max-height:220px;overflow:auto;margin-top:8px;border:1px solid var(--cc-borde);border-radius:8px;background:var(--cc-fondo)"><table class="cc-tabla-dup" style="width:100%;font-size:12px;border-collapse:collapse">
+          <thead><tr style="text-align:left;color:var(--cc-suave)"><th style="padding:4px 8px">Cliente</th><th style="padding:4px 8px">Ejecutivo actual</th><th style="padding:4px 8px">Estado</th><th style="padding:4px 8px;text-align:right">Días sin cambios</th></tr></thead>
+          <tbody>${htmlLista}</tbody></table></div>
+        ${lista.length < a.se_reasignan ? `<p class="cc-suave" style="margin:4px 0 0;font-size:12px">Se muestran los primeros ${num(lista.length)}.</p>` : ''}
+        <label class="cc-fila-op" style="margin-top:8px"><input type="checkbox" data-cc="reasignar"${est.reasignar ? ' checked' : ''}> <span>Sí, reasignar estos ${num(a.se_reasignan)} clientes a la persona que elijo abajo. <b>Si no lo marco, se quedan con su ejecutivo.</b></span></label></div>`
   }
 
   function seccionAsignacion(a, limite) {
@@ -336,7 +344,7 @@
     if (!exceso) est.confirmo = false
     est.exceso = exceso
     if (boton) {
-      boton.textContent = aNum(a) > 0 ? (est.app !== 'repartir' && a.se_reasignan > 0 ? `Cargar ${num(a.se_cargan)} y reasignar ${num(a.se_reasignan)}` : `${est.app === 'repartir' ? 'Repartir' : 'Cargar'} ${num(aNum(a))} cliente${aNum(a) === 1 ? '' : 's'}`) : 'Nada que cargar'
+      boton.textContent = aNum(a) > 0 ? (est.app !== 'repartir' && est.reasignar && a.se_reasignan > 0 ? `Cargar ${num(a.se_cargan)} y reasignar ${num(a.se_reasignan)}` : `${est.app === 'repartir' ? 'Repartir' : 'Cargar'} ${num(aNum(a))} cliente${aNum(a) === 1 ? '' : 's'}`) : 'Nada que cargar'
       boton.disabled = !(valido && (!exceso || est.confirmo)) || aNum(a) === 0
     }
   }
@@ -418,6 +426,7 @@
     else if (a === 'una') { est.unaPersona = el.value; refrescarResumen() }
     else if (a === 'marcar') { const f = est.filas[+el.dataset.i]; f.marcada = el.checked; if (!el.checked) f.cantidad = null; dibujar() }
     else if (a === 'confirmo') { est.confirmo = el.checked; refrescarResumen() }
+    else if (a === 'reasignar') { est.reasignar = el.checked; est.confirmo = false; if (est.modo === 'repartir') usarRecomendacion(false); dibujar() }
   }
 
   function alEscribir(e) {
@@ -441,13 +450,14 @@
     if (c.empresa_id) q.push(`empresa_id=${encodeURIComponent(c.empresa_id)}`)
     if (paraCargar && opts.esAdmin && est.modo === 'una' && est.unaPersona) q.push(`asignar_usuario_id=${encodeURIComponent(est.unaPersona)}`)
     if (paraCargar && confirmo) q.push('confirmo=1')
+    if (paraCargar && opts.esAdmin && est.reasignar) q.push('reasignar=1')          // reasignar duplicados: solo si administración confirmó la lista
     return q.length ? '?' + q.join('&') : ''
   }
 
   async function analizar() {
     const mia = ++contadorSolicitudes
     est.solicitud = mia
-    est.paso = 'revisando'; est.error = ''; est.confirmo = false
+    est.paso = 'revisando'; est.error = ''; est.confirmo = false; est.reasignar = false
     dibujar()
     const fd = new FormData()
     fd.append('file', est.archivo)

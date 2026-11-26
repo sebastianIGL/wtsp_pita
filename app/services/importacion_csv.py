@@ -24,6 +24,7 @@ from app.services.proyectos import _buscar_id_proyecto
 logger = logging.getLogger("wtsp_pita")
 _TZ_CHILE = ZoneInfo("America/Santiago")
 
+LISTA_MAX = 1000       # tope de la lista de la revisión previa
 TAMANO_PAQUETE = 50      # clientes que se crean de una vez (una sola consulta a la base); si un paquete falla se reintenta fila por fila
 _PREFER = {"Prefer": "return=representation"}
 
@@ -67,13 +68,14 @@ async def marcar_recotizados(ids: List[Any], lote_carga: str = "") -> None:
             logger.warning("Carga | no se pudieron dejar las notas de «volvió a cotizar» de %d clientes (%s)", len(lote), type(e).__name__)
 
 
-async def importar_clientes_stream(*, text, delimiter, is_serviu, empresa_id, proyecto_id, usuario_id, lote_carga, total, reparto=None, simular=False, acceso=None, actor_id=None):
+async def importar_clientes_stream(*, text, delimiter, is_serviu, empresa_id, proyecto_id, usuario_id, lote_carga, total, reparto=None, simular=False, acceso=None, actor_id=None, reasignar=False):
     """``reparto`` = [(usuario_id, cantidad)…]: los clientes creados se asignan en bloques seguidos, en el orden del archivo (sin reparto, todos a ``usuario_id``).
     ``acceso`` = ``None`` (administración: cualquier proyecto) o ``{"proyectos": {...}, "inmobiliarias": {...}}`` con los ids que el ejecutivo puede usar: una fila que apunte (por el nombre de la
     columna «Proyecto») a otro proyecto se rechaza con su propio mensaje.
     ``simular=True`` hace todo menos escribir: es la revisión previa del archivo (cuántos se cargarían, a qué proyectos, cuántos duplicados y errores).
-    Duplicados (teléfono que ya existe): administración (``acceso is None``) reasigna los que su ejecutivo no ha trabajado (ver ``app/services/duplicados.py``); una persona que no es de administración recibe «cliente ya
-    asignado: solicita al administrador revisar el caso» y no se toca nada. ``actor_id`` = quien sube el archivo."""
+    Duplicados (teléfono que ya existe): solo administración (``acceso is None``) reasigna, solo los que llevan 7 días o más sin ningún cambio y solo si lo pidió (``reasignar=True``: confirmó la lista que le mostró la revisión
+    previa); sin eso se quedan con su ejecutivo. La revisión previa (``simular=True``) calcula y devuelve esa lista (``lista_reasignan``). Una persona que no es de administración recibe «cliente ya asignado: solicita al
+    administrador revisar el caso» y no se toca nada (ver ``app/services/duplicados.py``). ``actor_id`` = quien sube el archivo."""
     try:
         proyecto_params: Dict[str, str] = {"select": "id,nombre,nombres_csv,inmobiliaria_id"}
         if empresa_id:
@@ -215,7 +217,10 @@ async def importar_clientes_stream(*, text, delimiter, is_serviu, empresa_id, pr
                     if f["id"] in ya_en_cola:
                         quedan.append("ya se reasignó en esta carga")
                     elif not v.get("reasignable"):
-                        quedan.append("ya tiene ejecutivo y tuvo movimiento en los últimos 7 días" if not v.get("sin_datos") else "no se pudo revisar su movimiento")
+                        quedan.append("ya tiene ejecutivo y tuvo movimiento en los últimos 7 días" if v.get("dias_sin_cambios") is not None or v.get("ultimo_cambio") else
+                                      ("no se pudo revisar su movimiento" if v.get("sin_datos") else "no se puede comprobar su último movimiento"))
+                    elif not (reasignar or simular):
+                        quedan.append("se queda con su ejecutivo (no se confirmó reasignar)")
                     else:
                         destino = siguiente_usuario()
                         if destino is None or str(destino) == str(f.get("usuario_id")):
@@ -227,7 +232,8 @@ async def importar_clientes_stream(*, text, delimiter, is_serviu, empresa_id, pr
                             proyecto_destino = None
                         ya_en_cola.add(f["id"])
                         reasignaciones.append({"id": f["id"], "nuevo_usuario": destino, "proyecto_id": proyecto_destino, "proyecto_anterior": f.get("proyecto_id"),
-                                               "anterior_id": f.get("usuario_id"), "anterior": "", "motivo": dup.motivo_texto(v), "nombre": nombre, "telefono": telefono})
+                                               "anterior_id": f.get("usuario_id"), "anterior": "", "motivo": dup.motivo_texto(v), "nombre": nombre, "telefono": telefono,
+                                               "dias": v.get("dias_sin_cambios"), "estado": v.get("estado")})
                         reasignado = True
                 entrada.update({"resultado": "reasignado" if reasignado else "se_queda",
                                 "motivo": "Se reasigna: " + dup.motivo_texto(veredictos.get(filas_ex[0]["id"]) or {}) if reasignado else "; ".join(dict.fromkeys(quedan))})
@@ -379,10 +385,15 @@ async def importar_clientes_stream(*, text, delimiter, is_serviu, empresa_id, pr
             reasignadas, fallidas_reasignar = resultado["hechas"], resultado["fallidas"]
         for r in reasignadas:
             asignados[str(r["nuevo_usuario"] or "")] = asignados.get(str(r["nuevo_usuario"] or ""), 0) + 1       # cuentan como «leads nuevos» de quien los recibe
+        lista_reasignan: List[Dict[str, Any]] = []
+        if simular and reasignaciones:                   # la revisión previa muestra TODA la lista: quién es, con qué ejecutivo está y hace cuántos días no tiene cambios
+            nombres_lista = await dup.nombres_de_usuarios(r["anterior_id"] for r in reasignaciones)
+            lista_reasignan = [{"nombre": r["nombre"], "telefono": r["telefono"], "ejecutivo": nombres_lista.get(str(r["anterior_id"]), "Sin ejecutivo"), "estado": r.get("estado"),
+                                "dias": r.get("dias")} for r in reasignaciones[:LISTA_MAX]]
         if recotizaron and not simular:
             await marcar_recotizados([i for t in recotizaron for i in ids_existentes.get(t, [])], lote_carga)
         final = {'t': 'done', 'ok': True, 'creados': creados, 'duplicados': len(duplicados), 'errores': len(errores), 'detalle_errores': errores, 'detalle_duplicados': duplicados, 'ids_creados': ids_creados,
-                 'reasignados': len(reasignadas), 'detalle_reasignados': [{"nombre": r["nombre"], "telefono": r["telefono"], "motivo": r["motivo"]} for r in reasignadas], 'fallidos_reasignar': fallidas_reasignar}
+                 'reasignados': len(reasignadas), 'detalle_reasignados': [{"nombre": r["nombre"], "telefono": r["telefono"], "motivo": r["motivo"]} for r in reasignadas], 'fallidos_reasignar': fallidas_reasignar, 'lista_reasignan': lista_reasignan}
         if reparto:
             final['asignados'] = asignados                       # cuántos le tocaron a cada persona (clave vacía = sin asignar)
         if simular:
