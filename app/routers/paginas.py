@@ -4,6 +4,8 @@ archivo del frontend (panel, perfil, restablecer contraseña) y las redireccione
 Movido desde main.py (Fase 6, tramo 3). Lo único que cambia del código de cada ruta es el decorador (@app → @router).
 """
 import logging
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
@@ -26,7 +28,7 @@ router = APIRouter()
 def _contexto_comun(request: Request) -> dict:
     """Variables disponibles en todas las plantillas: ``gtm_id`` (None si Tag Manager no está configurado: sin él no se carga nada) y los
     interruptores de ``app/core/interruptores.py`` (funciones ocultas por decisión del dueño)."""
-    return {"gtm_id": get_settings().gtm_id, "mostrar_contacto_empresas": interruptores.CONTACTO_EMPRESAS,
+    return {"gtm_id": get_settings().gtm_id, "razon_social": legal.RAZON_SOCIAL, "anio": datetime.now(ZoneInfo("America/Santiago")).year, "mostrar_contacto_empresas": interruptores.CONTACTO_EMPRESAS,
             "mostrar_funcionalidades": interruptores.FUNCIONALIDADES,
             "mostrar_newsletter": interruptores.NEWSLETTER}
 
