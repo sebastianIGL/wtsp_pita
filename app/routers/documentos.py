@@ -19,9 +19,9 @@ from app.core.errors import AppError, respuesta_error
 from app.core.permisos import _solo_admin
 from app.core.utilidades import _normalize_phone
 from app.services.avisos import _notificar_recordatorio_estado
-from app.services.clientes_datos import marcar_en_evaluacion
+from app.services.clientes_datos import marcar_en_evaluacion, nota_del_sistema
 from app.services.documentos import _CAMPOS_CALIFICACION, documentos_pendientes
-from app.services.documentos_prospecto import insertar_documento, obtener_documentos_prospecto
+from app.services.documentos_prospecto import descartar_documento, falta_columna_descartado, insertar_documento, leer_documentos, obtener_documentos_prospecto
 from app.services.evaluacion_email import CONDICION_LABEL, _enviar_email_evaluacion
 from app.services import codeudor as cod
 from app.services import evaluacion_programada as ep
@@ -86,17 +86,44 @@ async def api_documentos_cliente(cliente_id: int, request: Request):
         if not prospectos:
             return []
         prospecto_id = prospectos[0]["id"]
-        docs = await _supabase_request(
-            "GET", "/Documento",
-            params={
-                "prospecto_id": f"eq.{prospecto_id}",
-                "select": "id,tipo,nombre_archivo,url_storage,verificado,creado_en",
-                "order": "creado_en.desc",
-            },
-        )
-        return docs or []
+        params = {"prospecto_id": f"eq.{prospecto_id}", "select": "id,tipo,nombre_archivo,url_storage,verificado,creado_en", "order": "creado_en.desc"}
+        if request.query_params.get("descartados") == "1" and _solo_admin(perfil):       # administración puede ver también los quitados (respaldo)
+            try:
+                return await leer_documentos({**params, "select": params["select"] + ",descartado_en,descartado_por"}, solo_activos=False)
+            except Exception as e:
+                if not falta_columna_descartado(e):
+                    raise
+        return await leer_documentos(params)
     except Exception as e:
         return respuesta_error(e, contexto="api_documentos_cliente")
+
+
+@router.post("/api/clientes/{cliente_id}/documentos/{doc_id}/descartar")
+async def api_descartar_documento(cliente_id: int, doc_id: str, request: Request):
+    """«Quita» el documento de su espacio para poder subir otro en su lugar. NO lo borra: el archivo y su registro quedan de respaldo (solo deja de contar y de adjuntarse). Quien trabaja el cliente puede hacerlo."""
+    perfil = await _get_usuario_actual(request)
+    if not perfil:
+        return Response(content="Unauthorized", status_code=401)
+    denegado = await exigir_cliente(perfil, cliente_id)
+    if denegado:
+        return denegado
+    try:
+        prospectos = await _supabase_request("GET", "/Prospecto", params={"cliente_id": f"eq.{cliente_id}", "select": "id", "limit": "1"}) or []
+        if not prospectos:
+            return Response(content="Documento no encontrado", status_code=404)
+        docs = await leer_documentos({"id": f"eq.{doc_id}", "prospecto_id": f"eq.{prospectos[0]['id']}", "select": "id,nombre_archivo,tipo", "limit": "1"})
+        if not docs:
+            return Response(content="Documento no encontrado", status_code=404)
+        try:
+            await descartar_documento(doc_id, perfil["id"])
+        except Exception as e:
+            if falta_columna_descartado(e):
+                return Response(content="Quitar documentos aún no está activado. Avisa al equipo de TI.", status_code=503, media_type="text/plain")
+            raise
+        await nota_del_sistema(cliente_id, f"Documento quitado por {perfil.get('nombre') or 'un usuario'}: «{docs[0].get('nombre_archivo') or docs[0].get('tipo')}». Queda de respaldo.", autor="Sistema")
+        return {"ok": True}
+    except Exception as e:
+        return respuesta_error(e, contexto="api_descartar_documento")
 
 
 TIPOS_VALIDOS = {
@@ -225,9 +252,16 @@ async def api_upload_documento(
         )
 
         # Reemplazar si ya existe un doc del mismo tipo para este prospecto
-        existente = await _supabase_request("GET", "/Documento",
-            params={"prospecto_id": f"eq.{prospecto_id}", "tipo": f"eq.{tipo}", "limit": "1"}) or []
+        existente = await leer_documentos({"prospecto_id": f"eq.{prospecto_id}", "tipo": f"eq.{tipo}", "limit": "1"})
+        reemplazo_en_sitio = False
         if existente:
+            try:
+                await descartar_documento(existente[0]["id"], perfil["id"])      # el anterior queda de respaldo y el nuevo ocupa su lugar
+            except Exception as e:
+                if not falta_columna_descartado(e):
+                    raise
+                reemplazo_en_sitio = True                                        # todavía sin el SQL: se reemplaza como siempre
+        if existente and reemplazo_en_sitio:
             doc_id = existente[0]["id"]
             doc = await _supabase_request("PATCH", f"/Documento?id=eq.{doc_id}",
                 json={"nombre_archivo": file.filename or nombre_final,
@@ -379,9 +413,7 @@ async def api_preview_evaluacion(cliente_id: int, request: Request):
         params={"cliente_id": f"eq.{cliente_id}", "select": "id", "limit": "1"}) or []
     docs = []
     if prospectos:
-        docs = await _supabase_request("GET", "/Documento",
-            params={"prospecto_id": f"eq.{prospectos[0]['id']}",
-                    "select": "tipo,nombre_archivo"}) or []
+        docs = await leer_documentos({"prospecto_id": f"eq.{prospectos[0]['id']}", "select": "tipo,nombre_archivo"})
 
     proyecto_nombre     = "No registrado"
     proyecto_ubicacion  = "No registrada"

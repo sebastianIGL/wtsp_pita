@@ -5,10 +5,44 @@ reglas puras sin red.
 Movido sin cambios desde main.py (Fase 6, tramo 2, lote C2).
 """
 from datetime import datetime, timedelta, timezone
+import logging
 from typing import Any, Dict, List, Optional
+
+import httpx
 
 from app.clients.supabase import _supabase_request
 from app.services.documentos import clasificar_texto_documento
+
+
+logger = logging.getLogger("wtsp_pita")
+
+
+# ── Documentos «quitados» (descartados): se ven como activos los que NO tienen ``descartado_en`` ──────────────────────────────────
+# Un ejecutivo puede quitar un documento para subir otro en su lugar; el quitado queda de respaldo (archivo y registro intactos), solo deja de contar. Si la base aún no tiene las columnas
+# (falta el SQL 2026-11-26_documento_descartado.sql), todo se comporta como siempre: nada está descartado.
+
+def falta_columna_descartado(e: BaseException) -> bool:
+    """¿El error de la base es «no existe la columna descartado_en» (todavía no se corrió el SQL)?"""
+    return isinstance(e, httpx.HTTPStatusError) and e.response is not None and e.response.status_code in (400, 404) and "descartado_" in (e.response.text or "")
+
+
+async def leer_documentos(params: Dict[str, str], *, solo_activos: bool = True) -> List[Dict]:
+    """Los documentos que piden ``params``, sin los descartados (``solo_activos=False`` los incluye todos)."""
+    if not solo_activos:
+        return await _supabase_request("GET", "/Documento", params=params) or []
+    try:
+        return await _supabase_request("GET", "/Documento", params={**params, "descartado_en": "is.null"}) or []
+    except httpx.HTTPStatusError as e:
+        if not falta_columna_descartado(e):
+            raise
+        return await _supabase_request("GET", "/Documento", params=params) or []
+
+
+async def descartar_documento(doc_id: str, usuario_id: Optional[str]) -> None:
+    """Marca el documento como descartado (queda de respaldo). Lanza el error de la base si falta el SQL (ver ``falta_columna_descartado``)."""
+    from datetime import datetime as _dt
+    await _supabase_request("PATCH", "/Documento", params={"id": f"eq.{doc_id}"},
+                            json={"descartado_en": _dt.now(timezone.utc).isoformat(), "descartado_por": usuario_id}, extra_headers={"Prefer": "return=minimal"})
 
 
 async def insertar_documento(
@@ -88,13 +122,9 @@ async def tipo_por_texto_desde_envio(prospecto_id: str, timestamp_envio: Any) ->
 
 
 async def obtener_documentos_prospecto(prospecto_id: str) -> List[Dict]:
-    rows = await _supabase_request(
-        "GET",
-        "/Documento",
-        params={
-            "prospecto_id": f"eq.{prospecto_id}",
-            "select": "tipo,nombre_archivo,verificado,creado_en",
-            "order": "creado_en.asc",
-        },
-    )
-    return rows or []
+    """Los documentos vigentes del prospecto (sin los quitados): con ellos el bot cuenta qué falta."""
+    return await leer_documentos({
+        "prospecto_id": f"eq.{prospecto_id}",
+        "select": "tipo,nombre_archivo,verificado,creado_en",
+        "order": "creado_en.asc",
+    })

@@ -232,14 +232,16 @@ CREATE TABLE public."Documento" (
   id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   prospecto_id   uuid REFERENCES public."Prospecto"(id) ON DELETE CASCADE,
   tipo           text NOT NULL CHECK (tipo IN ('liquidacion_sueldo', 'certificado_afp', 'carnet_identidad', 'antiguedad_laboral', 'libreta_ahorro', 'informe_deudas', 'otro',
-                                                'cedula_complementador', 'liquidaciones_complementador', 'certificado_afp_complementador', 'antiguedad_laboral_complementador',
+                                                'cedula_complementador', 'liquidaciones_complementador', 'certificado_afp_complementador', 'antiguedad_laboral_complementador', 'informe_deudas_complementador',
                                                 'certificado_rsh', 'carpeta_tributaria_sii', 'declaracion_anual_impuestos', 'cartola_ahorro')),
   nombre_archivo text,
   url_storage    text,
   wa_media_id    text,
   mime_type      text,
   verificado     boolean DEFAULT false,
-  creado_en      timestamptz DEFAULT now()
+  creado_en      timestamptz DEFAULT now(),
+  descartado_en  timestamptz,                          -- «quitado» por un usuario: queda de respaldo y deja de contar (nulo = vigente)
+  descartado_por uuid REFERENCES public."Usuario"(id) ON DELETE SET NULL
 );
 CREATE INDEX idx_documentos_prospecto ON public."Documento"(prospecto_id, tipo);
 

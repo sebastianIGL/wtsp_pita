@@ -3416,32 +3416,7 @@ async function abrirEvaluacion(id) {
   actualizarDocsRequeridosUI()
 
   // Reset drops
-  ;[1,2,3,4,5,6,7,8,9,10,11,12].forEach(n => {
-    const drop  = document.getElementById(`drop-${n}`)
-    const check = document.getElementById(`doc-check-${n}`)
-    const input = drop.querySelector('input')
-    const lbl   = document.getElementById(`doc-label-${n}`)
-    drop.classList.remove('has-file')
-    check.classList.add('hidden')
-    input.value = ''
-    input.disabled = false
-    const acciones = drop.querySelector('.doc-actions')
-    if (acciones) acciones.remove()
-    const rcBox = drop.querySelector('.doc-rc-box')
-    if (rcBox) rcBox.remove()
-    // restaurar texto placeholder original
-    const placeholders = {
-      1:'Últimas 6 liquidaciones · PDF o imagen', 2:'Últimas 12 cotizaciones · PDF',
-      3:'Ambos lados · PDF o imagen',     4:'Saldo actual · PDF o imagen',
-      5:'DICOM o similar · PDF',          6:'Contrato o certificado · PDF o imagen',
-      7:'Cualquier documento adicional · PDF o imagen',
-      8:'Ambos lados · PDF o imagen',     9:'Últimas 12 cotizaciones · PDF',
-      10:'Últimas 6 liquidaciones · PDF o imagen', 11:'Contrato o certificado · PDF o imagen',
-      12:'DICOM o similar · PDF'
-    }
-    lbl.textContent = placeholders[n]
-    lbl.classList.remove('text-emerald-400')
-  })
+  ;[1,2,3,4,5,6,7,8,9,10,11,12].forEach(n => _vaciarSlot(n))
   actualizarBtnEval()
 
   // Avatar e info del cliente
@@ -3490,7 +3465,11 @@ function accionesSlotHTML(doc, tipo) {
     <button type="button" class="p-1 rounded text-slate-500 hover:text-red-400 transition flex-shrink-0" title="Eliminar documento" ${datos}
       onclick="event.preventDefault();event.stopPropagation();eliminarDocumentoEval(this.dataset.id,this.dataset.nombre)">
       <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-    </button>` : ''}`
+    </button>` : `
+    <button type="button" class="p-1 rounded text-slate-500 hover:text-red-400 transition flex-shrink-0" title="Quitar documento (queda de respaldo)" aria-label="Quitar documento" ${datos}
+      onclick="event.preventDefault();event.stopPropagation();quitarDocumentoEval(this.dataset.id,this.dataset.nombre)">
+      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+    </button>`}`
 }
 
 function poblarSlotsDocumentos(docs) {
@@ -3524,6 +3503,11 @@ function poblarSlotsDocumentos(docs) {
       drop.appendChild(acciones)
     }
     acciones.innerHTML = accionesSlotHTML(doc, tipo)
+  })
+
+  // Un espacio que tenía un documento guardado y ya no lo tiene (se eliminó) vuelve a verse vacío. Un archivo recién elegido, todavía sin subir, se respeta.
+  ;[1,2,3,4,5,6,7,8,9,10,11,12].forEach(n => {
+    if (!porTipo[TIPOS_DOC[n]] && !(_evalDocsSeleccionados[n] instanceof File)) _vaciarSlot(n)
   })
 }
 
@@ -3638,6 +3622,22 @@ async function reclasificarDocumento(selectEl) {
   }
 }
 
+// «Quitar»: deja vacío el espacio para subir otro documento, SIN borrar el anterior (queda de respaldo en el sistema)
+async function quitarDocumentoEval(docId, nombre) {
+  if (!confirm(`¿Quitar "${nombre}" de este espacio?\n\nPodrás subir otro documento en su lugar. El archivo que quitas queda guardado de respaldo.`)) return
+  try {
+    await api('POST', `/api/clientes/${_evalClienteId}/documentos/${docId}/descartar`)
+    toast('✅ Documento quitado. El espacio quedó libre para subir otro.', 'success')
+    document.querySelectorAll('.doc-rc-box').forEach(el => el.remove())
+    await recargarDocumentosEval()
+    if (!document.getElementById('modal-docs-otros').classList.contains('hidden')) {
+      refrescarDocsOtrosPopup()
+    }
+  } catch(e) {
+    toast('❌ No se pudo quitar: ' + e.message, 'error')
+  }
+}
+
 async function eliminarDocumentoEval(docId, nombre) {
   if (!confirm(`¿Eliminar el documento "${nombre}"? Esta acción no se puede deshacer.`)) return
   try {
@@ -3705,6 +3705,41 @@ function cerrarDocPreview() {
   document.getElementById('doc-preview-body').innerHTML = ''
 }
 
+// Texto de cada espacio cuando está vacío
+const PLACEHOLDERS_DOC = {
+  1:'Últimas 6 liquidaciones · PDF o imagen', 2:'Últimas 12 cotizaciones · PDF',
+  3:'Ambos lados · PDF o imagen',     4:'Saldo actual · PDF o imagen',
+  5:'DICOM o similar · PDF',          6:'Contrato o certificado · PDF o imagen',
+  7:'Cualquier documento adicional · PDF o imagen',
+  8:'Ambos lados · PDF o imagen',     9:'Últimas 12 cotizaciones · PDF',
+  10:'Últimas 6 liquidaciones · PDF o imagen', 11:'Contrato o certificado · PDF o imagen',
+  12:'DICOM o similar · PDF'
+}
+
+// Deja un espacio de documento VACÍO, como recién abierto: sin archivo, sin marca de listo, sin acciones y listo para elegir otro archivo (aunque sea el mismo)
+function _vaciarSlot(n) {
+  const drop = document.getElementById(`drop-${n}`)
+  if (!drop) return
+  drop.classList.remove('has-file')
+  document.getElementById(`doc-check-${n}`).classList.add('hidden')
+  const input = drop.querySelector('input')
+  input.value = ''                                   // sin esto, elegir el mismo archivo otra vez no dispara el cambio
+  input.disabled = false
+  drop.querySelector('.doc-actions')?.remove()
+  drop.querySelector('.doc-rc-box')?.remove()
+  const lbl = document.getElementById(`doc-label-${n}`)
+  lbl.textContent = PLACEHOLDERS_DOC[n]
+  lbl.classList.remove('text-emerald-400')
+  delete _evalDocsSeleccionados[n]
+}
+
+// «Descartar»: quita el archivo recién elegido (todavía no subido). Si ese espacio ya tenía un documento guardado, vuelve a mostrarse.
+function descartarArchivoEval(n) {
+  _vaciarSlot(n)
+  poblarSlotsDocumentos(_docsEvalCache || [])
+  actualizarBtnEval()
+}
+
 function onDocSelect(input, n) {
   const file = input.files[0]
   const drop  = document.getElementById(`drop-${n}`)
@@ -3717,6 +3752,14 @@ function onDocSelect(input, n) {
     check.classList.remove('hidden')
     const nombre = file.name.length > 28 ? file.name.slice(0,25) + '…' : file.name
     label.textContent = nombre
+    drop.querySelector('.doc-actions')?.remove()
+    const acciones = document.createElement('div')
+    acciones.className = 'doc-actions flex items-center gap-0.5 flex-shrink-0'
+    acciones.style.cssText = 'position:relative;z-index:10'
+    acciones.innerHTML = `<button type="button" class="p-1 rounded text-slate-400 hover:text-red-400 transition flex-shrink-0" title="Descartar este archivo" aria-label="Descartar este archivo"
+        onclick="event.preventDefault();event.stopPropagation();descartarArchivoEval(${Number(n)})">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg></button>`
+    drop.appendChild(acciones)
   } else {
     delete _evalDocsSeleccionados[n]
     drop.classList.remove('has-file')

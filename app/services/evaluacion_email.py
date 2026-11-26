@@ -13,6 +13,7 @@ from app.clients.supabase_storage import _descargar_documento_storage
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.services import codeudor as cod
+from app.services.documentos_prospecto import leer_documentos
 
 logger = logging.getLogger("wtsp_pita")
 
@@ -127,11 +128,10 @@ async def _enviar_email_evaluacion(
         params={"cliente_id": f"eq.{cliente_id}", "select": "id", "limit": "1"})
     docs = []
     if prospectos:
-        docs = await _supabase_request("GET", "/Documento",
-            params={
-                "prospecto_id": f"eq.{prospectos[0]['id']}",
-                "select": "tipo,nombre_archivo,url_storage,mime_type",
-            }) or []
+        docs = await leer_documentos({                  # sin los que se quitaron (quedan de respaldo, no se adjuntan)
+            "prospecto_id": f"eq.{prospectos[0]['id']}",
+            "select": "tipo,nombre_archivo,url_storage,mime_type",
+        })
 
     PLURAL_TIPO = {
         "liquidacion_sueldo": ("liquidación de sueldo", "liquidaciones de sueldo"),
