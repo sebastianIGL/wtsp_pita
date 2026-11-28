@@ -67,7 +67,9 @@ CREATE TABLE public."Proyecto" (
   fuente_externo_id           text UNIQUE,  -- id en BuyDepa (semi-nuevos)
   activo                      boolean NOT NULL DEFAULT true,
   condicion_propiedad         text NOT NULL DEFAULT 'nueva' CHECK (condicion_propiedad IN ('nueva', 'semi-nueva')),
-  imagenes                    jsonb NOT NULL DEFAULT '[]'
+  imagenes                    jsonb NOT NULL DEFAULT '[]',
+  datos_externos              jsonb NOT NULL DEFAULT '{}',  -- seminuevos (Buydepa), puede mostrarse: comuna, condition, studio, coordenadas, esquema del pie
+  datos_internos              jsonb NOT NULL DEFAULT '{}'   -- seminuevos (Buydepa), SOLO interno: nunca sale a una ruta pública, a la pantalla ni a un log
 );
 
 -- ── Etapas ───────────────────────────────────────────────────────

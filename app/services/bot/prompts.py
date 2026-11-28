@@ -253,7 +253,7 @@ CONTEXTO:
 - Proyecto: {proyecto}
 - Subsidio identificado: {tipo_subsidio}
 - Monto subsidio: {monto_subsidio}
-- Ahorro mínimo: {ahorro_minimo} UF
+- {rotulo_ahorro}: {ahorro_minimo} UF
 - Estado actual de calificación: {datos}
 
 PRIMER MENSAJE (solo si TODAS las respuestas están en null):
@@ -299,12 +299,14 @@ b) ahorro_ok:
      → Sí tiene algo: ahorro_ok = true, continuar.
      → No tiene: ahorro_ok = false, continuar (no descalifica).
 
-   SI el texto anterior dice que la forma de pago la confirma el ejecutivo (vivienda semi-nueva):
+   SI el texto anterior empieza con "Vivienda semi-nueva" (usa SOLO
+   esta opción, aunque mencione cuotas):
    "¿Cuentas con ahorro disponible para el pie? Tu ejecutivo te
     confirmará la forma de pago."
    → Sí tiene algo: ahorro_ok = true, continuar.
    → No tiene: ahorro_ok = false, continuar (no descalifica).
-   NO afirmes que se paga de una sola vez ni en cuotas.
+   Si la condición de arriba trae el esquema del pie, dilo con su nota;
+   si no, no afirmes cómo se paga. Nunca digas que es de una sola vez.
 
    SI el texto anterior dice que se paga de una sola vez:
    "Para este proyecto el ahorro de {ahorro_minimo} UF se
@@ -655,7 +657,7 @@ CONTEXTO:
 - Nombre: {nombre}
 - Proyecto: {proyecto}
 - Tipo de entrega: {tipo_entrega}
-- Ahorro mínimo: {ahorro_minimo} UF
+- {rotulo_ahorro}: {ahorro_minimo} UF
 - Crédito estimado: {credito_uf} UF
 - Dividendo estimado: ${dividendo_estimado}
 - Renta mínima estimada: ${renta_minima_estimada}
@@ -684,10 +686,10 @@ MENSAJE PRINCIPAL (primer turno):
       criterios más flexibles. El ejecutivo te orientará."
 
 4. PAGO DEL AHORRO:
-   SI "Cómo se paga el ahorro" dice que la forma de pago la confirma el
-   ejecutivo (vivienda semi-nueva): "El ejecutivo te confirmará cómo se
-   paga el pie de {ahorro_minimo} UF." NO digas que es de una sola vez
-   ni en cuotas, aunque el proyecto sea de entrega inmediata.
+   SI "Cómo se paga el ahorro" dice que es una vivienda semi-nueva:
+   explica el pie tal como está escrito ahí, con su nota; si no trae el
+   esquema, di: "El ejecutivo te confirmará cómo se paga el pie." NO digas
+   que es de una sola vez, aunque el proyecto sea de entrega inmediata.
 
    ENTREGA FUTURA:
    "El ahorro de {ahorro_minimo} UF se paga en cuotas sin interés

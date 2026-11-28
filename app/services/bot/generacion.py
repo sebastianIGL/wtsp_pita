@@ -23,6 +23,7 @@ from app.services.bot.contexto import _construir_mind, _resumir_proyecto
 from app.services.bot.prompts import PASOS_CONFIG
 from app.services.bot.respuesta import _interpretar_respuesta
 from app.services.documentos import _CAMPOS_CALIFICACION, _lista_documentos_requeridos_texto, resumen_documentos
+from app.services import seminuevos as sn
 
 logger = logging.getLogger("wtsp_pita")
 
@@ -74,7 +75,7 @@ async def generar_respuesta_ia(
             _tip_monto_bot = None
 
     proyecto_fecha_entrega     = (_etapa_bot.get("fecha_entrega") if _etapa_bot else None) or "por confirmar"
-    proyecto_ahorro_minimo     = p.get("ahorro_minimo_uf") or 50
+    proyecto_ahorro_minimo     = p.get("ahorro_minimo_uf") or ("por confirmar" if p.get("condicion_propiedad") == "semi-nueva" else 50)      # en una semi-nueva no se inventa un monto
     proyecto_reserva_clp       = p.get("valor_reserva_clp") or ""
     proyecto_reserva_uf        = p.get("valor_reserva_uf") or ""
     proyecto_tiene_piloto      = p.get("tiene_piloto")
@@ -123,17 +124,33 @@ async def generar_respuesta_ia(
     # Variables adicionales para nuevo PASOS_CONFIG
     tipo_subsidio_datos   = datos.get("tipo_subsidio") or "no_determinado"
     tipo_entrega_proyecto = (_etapa_bot.get("estado") if _etapa_bot else None) or "entrega_futura"
+    _rotulo_ahorro = "Ahorro mínimo"
+    if _es_semi_nueva:
+        # La entrega de una semi-nueva depende de si está arrendada o vacía, no de la etapa (que siempre dice «inmediata»)
+        tipo_entrega_proyecto = {"vacant": "entrega_inmediata", "rented": "arrendado"}.get(sn.condicion(p), "por_coordinar")
+        proyecto_fecha_entrega = sn.texto_entrega(p) + (" (hay un inquilino pagando: NUNCA digas «entrega inmediata»)" if sn.arrendado(p) else "")
+        if sn.porcentajes(sn.externos(p)):
+            _rotulo_ahorro = "Pie total (no es todo al contado)"
+        proyecto_tipologias = [{("superficie_total_m2" if k == "superficie_util_m2" else k): v for k, v in t.items()} for t in proyecto_tipologias]      # lo guardado incluye la terraza
     grupo_ds19_proyecto   = p.get("grupo_ds19") or "A"
 
     # Condición de pago del ahorro: calculada en código a partir de Etapa.estado/num_cuotas
     # (única fuente de verdad) — se inyecta como frase fija en DATOS DEL PROYECTO para que el
     # bot no tenga que inferir/inventar si es "al contado" o "en cuotas durante la construcción".
     if _es_semi_nueva:
-        # Una vivienda semi-nueva puede pagar el pie de una vez o en cuotas (según el esquema del vendedor): el bot no lo afirma, lo confirma el ejecutivo.
-        condicion_pago_ahorro = (
-            f"El ahorro (pie) de {proyecto_ahorro_minimo} UF: la forma de pago (de una vez o en cuotas) la confirma el ejecutivo. "
-            f"NO afirmes que se paga de una sola vez ni que se paga en cuotas."
-        )
+        # El esquema del pie lo informa Buydepa (si está): se entrega con su nota. Sin él, el bot no afirma cómo se paga: lo confirma el ejecutivo.
+        _precios_semi = [t.get("valor_uf") for t in proyecto_tipologias if t.get("valor_uf")]
+        _pie_semi = sn.texto_pie(p, min(_precios_semi) if _precios_semi else None)
+        if _pie_semi:
+            condicion_pago_ahorro = (
+                f"Vivienda semi-nueva. {_pie_semi} Cuando hables del pie o de cómo se paga, di exactamente esto, con su nota; la forma de pago final la confirma el ejecutivo. "
+                f"El pie total NO es todo al contado. NO afirmes que se paga de una sola vez ni inventes plazos o descuentos."
+            )
+        else:
+            condicion_pago_ahorro = (
+                f"Vivienda semi-nueva. El ahorro (pie) de {proyecto_ahorro_minimo} UF: la forma de pago (de una vez o en cuotas) la confirma el ejecutivo. "
+                f"NO afirmes que se paga de una sola vez ni que se paga en cuotas."
+            )
     elif tipo_entrega_proyecto == "entrega_inmediata":
         condicion_pago_ahorro = (
             f"El ahorro de {proyecto_ahorro_minimo} UF se paga DE UNA SOLA VEZ "
@@ -152,7 +169,7 @@ async def generar_respuesta_ia(
         _precios = [t.get("valor_uf") for t in proyecto_tipologias if t.get("valor_uf")]
         if _precios:
             _precio_min = min(_precios)
-            if _acepta_subsidio and not _monto_subsidio_num:
+            if (_acepta_subsidio and not _monto_subsidio_num) or not isinstance(proyecto_ahorro_minimo, (int, float)):
                 pass                                           # acepta subsidio pero sin monto cargado: no se inventa → «consultar»
             else:
                 _credito_calc = round(_precio_min - (_monto_subsidio_num or 0) - proyecto_ahorro_minimo)
@@ -168,7 +185,7 @@ async def generar_respuesta_ia(
         f"Fecha entrega: {proyecto_fecha_entrega}\n"
         f"Tipo de entrega: {tipo_entrega_proyecto}\n"
         f"Monto subsidio: {proyecto_monto_subsidio}\n"
-        f"Ahorro mínimo: {proyecto_ahorro_minimo} UF\n"
+        f"{_rotulo_ahorro}: {proyecto_ahorro_minimo} UF\n"
         f"Condición de pago del ahorro: {condicion_pago_ahorro}\n"
         f"Crédito estimado: {_credito_uf_est} UF\n"
         f"Sala piloto: {'Sí' if proyecto_tiene_piloto else 'No disponible'}\n"
@@ -199,6 +216,7 @@ async def generar_respuesta_ia(
         numero_integrantes=numero_integrantes,
         lista_documentos_requeridos=lista_documentos_requeridos,
         condicion_pago_ahorro=condicion_pago_ahorro,
+        rotulo_ahorro=_rotulo_ahorro,
     )
 
     sistema_identidad = f"Eres un asistente de ventas de la industria {mind['industria']}"
@@ -231,7 +249,7 @@ Inmobiliaria:        {proyecto_inmobiliaria}
 Ubicación:           {proyecto_ubicacion}
 Fecha entrega:       {proyecto_fecha_entrega}
 Subsidios:           {subsidios_texto}
-Ahorro mínimo:       {proyecto_ahorro_minimo} UF
+{_rotulo_ahorro + ':':<21}{proyecto_ahorro_minimo} UF
 Cómo se paga el ahorro: {condicion_pago_ahorro}
 Estacionamiento:     {estac_texto}
 Sala piloto:         {'Sí' if proyecto_tiene_piloto else 'No disponible'}

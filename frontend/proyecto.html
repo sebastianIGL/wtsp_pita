@@ -92,6 +92,8 @@
 
         <div class="ficha-info">
           <div class="chip">{{ "Proyecto nuevo" if ficha.nuevo else "Semi-nueva" }}</div>
+          {% if ficha.arrendado %}<div class="chip">Arrendado</div>{% endif %}
+          {% if ficha.comuna %}<p class="ficha-nota">Comuna: <strong>{{ ficha.comuna }}</strong></p>{% endif %}
           <h1>{{ ficha.nombre }}</h1>
           {% if ficha.ubicacion and ficha.ubicacion != ficha.nombre %}<p class="ficha-ubic">{{ ficha.ubicacion }}</p>{% endif %}
           <div class="ficha-etiquetas">
@@ -122,10 +124,11 @@
             </div>
             <p class="ficha-tip-datos">
               {%- set datos = [] -%}
+              {%- if t.estudio %}{% set _ = datos.append("Estudio") %}{% endif -%}
               {%- if t.dormitorios is not none %}{% set _ = datos.append(t.dormitorios ~ (" dormitorio" if t.dormitorios == 1 else " dormitorios")) %}{% endif -%}
               {%- if t.banos is not none %}{% set _ = datos.append(t.banos ~ (" baño" if t.banos == 1 else " baños")) %}{% endif -%}
               {%- if t.m2 %}{% set _ = datos.append(t.m2) %}{% endif -%}
-              {{ datos | join(" · ") if datos else "Consulta los detalles" }}
+              {{ datos | join(" · ") if datos else ("Consulta los detalles" if ficha.nuevo else "") }}
             </p>
             {% if t.valor %}<p class="ficha-tip-precio"><span style="font-size:0.8rem;font-weight:600;color:var(--text-subtle);letter-spacing:0.05em;text-transform:uppercase">Desde </span>{{ t.valor }}</p>{% endif %}
             {% if t.entregas %}<p class="ficha-tip-entrega">{{ t.entregas | join(" · ") }}</p>{% endif %}

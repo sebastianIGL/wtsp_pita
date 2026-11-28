@@ -107,6 +107,8 @@ class Settings(BaseSettings):
     buydepa_api_base_url: str = Field("https://sales.core.buydepa.com/api", validation_alias=_alias("BUYDEPA_API_BASE_URL"))
     buydepa_api_key: Optional[str] = Field(None, validation_alias=_alias("BUYDEPA_API_KEY"))
     buydepa_sync_interval_hours: float = Field(3.0, validation_alias=_alias("BUYDEPA_SYNC_INTERVAL_HOURS"))
+    # Mostrar en la ficha PÚBLICA de un seminuevo los números del pie de Buydepa. Apagado (por defecto) = la ficha no los muestra; la calculadora, la cotización y el bot sí los usan, con su nota.
+    buydepa_mostrar_pie_publico: bool = Field(False, validation_alias=_alias("BUYDEPA_MOSTRAR_PIE_PUBLICO"))
     # Freno de la baja: si en una corrida dejarían de aparecer más de este porcentaje (entero de 1 a 100) de los departamentos activos, no se da de baja ninguno. Vacía o inválida = 25.
     buydepa_max_bajas_pct: int = Field(25, validation_alias=_alias("BUYDEPA_MAX_BAJAS_PCT"))
     # ID del contenedor de Google Tag Manager (GTM-XXXXXXX) para la medición del sitio PÚBLICO. Sin él (o con un valor que no tenga ese
@@ -146,7 +148,7 @@ class Settings(BaseSettings):
     host: str = Field("0.0.0.0", validation_alias=_alias("HOST"))
     port: int = Field(8000, validation_alias=_alias("PORT"))
 
-    @field_validator("enable_docs", "expose_error_detail", "wa_signature_enforce", "avisos_persistentes", "seguimiento_automatico", mode="before")
+    @field_validator("enable_docs", "expose_error_detail", "wa_signature_enforce", "avisos_persistentes", "seguimiento_automatico", "buydepa_mostrar_pie_publico", mode="before")
     @classmethod
     def _enable_docs_laxo(cls, v):
         # Igual que antes: cualquier cosa distinta de 1/true/yes/on es False (nunca error)

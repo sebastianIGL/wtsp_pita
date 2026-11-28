@@ -18,6 +18,7 @@ from xml.sax.saxutils import escape as _xml
 from app.clients.supabase import _supabase_request
 from app.core.errors import AppError
 from app.services import ficha_proyecto as fp
+from app.services import seminuevos as sn
 
 _MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
 _CONDICION = {"nueva": "Nueva", "semi-nueva": "Semi-nueva"}
@@ -81,6 +82,8 @@ async def cargar(cliente_id: int) -> Dict[str, Any]:
     if cliente.get("proyecto_id"):
         pf = await _supabase_request("GET", "/Proyecto", params={"id": f"eq.{cliente['proyecto_id']}", "select": "*,Inmobiliaria(nombre)", "limit": "1"}) or []
         proyecto = pf[0] if pf else None
+        if proyecto:
+            proyecto.pop("datos_internos", None)          # nunca sale de la base hacia la cotización
     et = None
     if cliente.get("etapa_tipologia_id"):
         ef = await _supabase_request("GET", "/EtapaTipologia", params={"id": f"eq.{cliente['etapa_tipologia_id']}", "select": "Tipologia(*),Etapa(*)", "limit": "1"}) or []
@@ -121,7 +124,10 @@ def armar(datos: Dict[str, Any], usuario: Optional[Dict[str, Any]], uf: Optional
         avisos.append("Esta cotización no incluye subsidio: la inmobiliaria no informa un monto para esta tipología.")
     if ahorro is None:
         avisos.append("No hay ahorro registrado para este cliente: no se calculan el pie ni el crédito.")
-    if falta:
+    nota_pie = sn.texto_pie(p, valor) if sn.es_semi(p) else None
+    if nota_pie:
+        avisos.append(nota_pie)                          # en una semi-nueva el pie no es todo al contado: no se dice «faltarían X»
+    elif falta:
         avisos.append(f"El proyecto pide un ahorro mínimo de {fmt_uf(minimo)}: faltarían {fmt_uf(falta)}.")
 
     usuario = usuario or {}
@@ -136,7 +142,7 @@ def armar(datos: Dict[str, Any], usuario: Optional[Dict[str, Any]], uf: Optional
                     "telefono": _limpio(c.get("Telefono"), 30) or None},
         "proyecto": {"nombre": _limpio(p.get("nombre")) or "Proyecto", "ubicacion": _limpio(p.get("ubicacion")) or None,
                      "inmobiliaria": _limpio((p.get("Inmobiliaria") or {}).get("nombre")) or None,
-                     "condicion": _CONDICION.get(p.get("condicion_propiedad") or "nueva", "Nueva"), "entrega": fp._entrega(etapa)},
+                     "condicion": _CONDICION.get(p.get("condicion_propiedad") or "nueva", "Nueva"), "entrega": sn.texto_entrega(p) if sn.es_semi(p) else fp._entrega(etapa)},
         "tipologia": {"nombre": _limpio(tip.get("nombre")) or "Tipología", "detalle": detalle_tip or None},
         "montos": {"valor_uf": valor, "subsidio_uf": subsidio, "ahorro_uf": ahorro, "pie_uf": pie, "credito_uf": credito, "ahorro_minimo_uf": minimo, "falta_ahorro_uf": falta,
                    "reserva_clp": _positivo(p.get("valor_reserva_clp")), "reserva_uf": _positivo(p.get("valor_reserva_uf")),

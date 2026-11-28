@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional
 
 from app.services import directorio as dr
 from app.services import ficha_proyecto as fp
+from app.services import seminuevos as sn
 from app.services import uf as servicio_uf
 
 logger = logging.getLogger("wtsp_pita")
@@ -79,6 +80,7 @@ def _etapa(e: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def armar_proyecto(p: Dict[str, Any], slug: str) -> Dict[str, Any]:
+    semi = sn.es_semi(p)
     tipologias: List[Dict[str, Any]] = []
     for t in p.get("Tipologia") or []:
         if (t.get("estado") or "activo") != "activo":
@@ -89,6 +91,8 @@ def armar_proyecto(p: Dict[str, Any], slug: str) -> Dict[str, Any]:
         etapas: List[Dict[str, Any]] = []
         for e in con_stock:
             x = _etapa(e.get("Etapa") or {})
+            if semi:                                     # la entrega depende de si está arrendada o vacía, y no se afirma cómo se paga el pie (va en la nota)
+                x = {"entrega": "inmediata" if sn.condicion(p) == "vacant" else None, "texto": sn.texto_entrega(p), "fecha": None, "modo": None, "cuotas": None}
             if x not in etapas:
                 etapas.append(x)
         monto = _positivo(t.get("monto_subsidio"))
@@ -106,6 +110,7 @@ def armar_proyecto(p: Dict[str, Any], slug: str) -> Dict[str, Any]:
         "ahorro_pie_uf": _positivo(p.get("ahorro_minimo_uf")),
         "reserva_clp": _positivo(p.get("valor_reserva_clp")), "reserva_uf": _positivo(p.get("valor_reserva_uf")),
         "estacionamiento_uf": _positivo(p.get("valor_estacionamiento_uf")), "estacionamiento_obligatorio": bool(p.get("estacionamiento_obligatorio")),
+        "pie_nota": sn.texto_pie(p, next((t["valor_uf"] for t in tipologias if t["valor_uf"]), None)) if semi else None,
         "tipologias": tipologias,
     }
 

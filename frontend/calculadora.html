@@ -166,7 +166,7 @@ function calcular(e) {
   const S = sub ? _num(sub.ahorro_uf) : null, P = pro ? _num(pro.ahorro_pie_uf) : null, precio = tip ? _num(tip.valor_uf) : null
   const r = { modo: 'nada', avisos: [], ahorroUF: a, subsidio: null, proyecto: null, requeridoUF: null, quien: null, faltaUF: null, aportes: null, subsidioInformado: null, precioMaximo: null, plan: [], mesesSoloSubsidio: null }
   if (sub) r.subsidio = { slug: sub.slug, nombre: sub.nombre, ahorroUF: S, ahorroTexto: sub.ahorro_texto || null, llamado: sub.llamado || null, ruta: sub.ruta || null, revisado: sub.revisado || null }
-  if (pro) r.proyecto = { slug: pro.slug, nombre: pro.nombre, pieUF: P, ruta: pro.ruta || null, reservaCLP: pro.reserva_clp || null, reservaUF: pro.reserva_uf || null, estacionamientoUF: pro.estacionamiento_uf || null, estacionamientoObligatorio: !!pro.estacionamiento_obligatorio, tipologia: tip ? tip.nombre : null, precioUF: precio }
+  if (pro) r.proyecto = { slug: pro.slug, nombre: pro.nombre, pieUF: P, ruta: pro.ruta || null, reservaCLP: pro.reserva_clp || null, reservaUF: pro.reserva_uf || null, estacionamientoUF: pro.estacionamiento_uf || null, estacionamientoObligatorio: !!pro.estacionamiento_obligatorio, pieNota: pro.pie_nota || null, tipologia: tip ? tip.nombre : null, precioUF: precio }
   if (sub && precio && _num(sub.precio_maximo_uf)) r.precioMaximo = { uf: sub.precio_maximo_uf, supera: precio > sub.precio_maximo_uf }
   if (!sub && !pro) return r
 
@@ -291,6 +291,7 @@ function dibujar(r, uf) {
     if (p.estacionamientoUF) ex.push(_fila('Estacionamiento', esc(fmtUF(p.estacionamientoUF)), p.estacionamientoObligatorio ? 'Obligatorio' : 'Opcional'))
     out.push(`<div class="cal-sub">Otros pagos que informa el proyecto</div><ul class="cal-lista">${ex.join('')}</ul><p class="cal-nota">No los sumamos a lo anterior: pregunta a la inmobiliaria cómo se pagan.</p>`)
   }
+  if (p && p.pieNota) out.push(`<p class="cal-nota">${esc(p.pieNota)}</p>`)
   r.avisos.forEach(a => out.push(`<p class="cal-alerta">${esc(a)}</p>`))
   const fuentes = []
   if (s && s.ruta) fuentes.push(`Subsidio según la ficha <a href="${esc(s.ruta)}">${esc(s.nombre)}</a>${s.revisado ? ', revisada el ' + esc(s.revisado) : ''}.`)

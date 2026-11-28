@@ -19,9 +19,11 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
+from app.core.config import get_settings
 from app.clients.supabase import _supabase_request
 from app.core import interruptores
 from app.core.cache_proyectos import _CACHE_TTL
+from app.services import seminuevos as sn
 
 logger = logging.getLogger("wtsp_pita")
 
@@ -35,7 +37,7 @@ _SELECT_INDICE = f"id,nombre,slug,activo,condicion_propiedad,fuente_externo_id,{
 _SELECT_INDICE_SIN_SLUG = f"id,nombre,activo,condicion_propiedad,fuente_externo_id,{_RELACION_DUENO}"      # si la base aún no tiene la columna slug
 MAX_SLUGS_POR_VEZ = 100          # cuántos slugs nuevos se guardan en cada lectura del índice (el resto, en la siguiente)
 _SELECT_FICHA = (
-    "id,nombre,ubicacion,imagen_url,imagenes,activo,condicion_propiedad,fuente_externo_id,"
+    "id,nombre,ubicacion,imagen_url,imagenes,activo,condicion_propiedad,fuente_externo_id,datos_externos,"
     "acepta_ds19,acepta_ds1_t23,ahorro_minimo_uf,valor_reserva_clp,valor_reserva_uf,tiene_piloto,"
     f"valor_estacionamiento_uf,estacionamiento_obligatorio,{_RELACION_DUENO},"
     "Tipologia(id,nombre,dormitorios,banos,superficie_util_m2,valor_uf,monto_subsidio,tipo_subsidio,estado,"
@@ -204,10 +206,18 @@ def armar_ficha(p: Dict[str, Any], slug: str) -> Dict[str, Any]:
         entregas += [x for x in propias if x not in entregas]
         valor = _a_numero(t.get("valor_uf"))
         m2 = _a_numero(t.get("superficie_util_m2"))
+        dorms, banos = t.get("dormitorios"), t.get("banos")
+        estudio = False
+        if not nuevo:                                   # semi-nueva: un dato en cero o vacío se omite (nunca «0 dormitorios»); la entrega depende de si está arrendada o vacía
+            propias = [sn.texto_entrega(p)]
+            entregas = [x for x in entregas if x in propias] or propias
+            estudio = bool(sn.externos(p).get("studio")) and not _a_numero(dorms)
+            dorms = dorms if _a_numero(dorms) else None
+            banos = banos if _a_numero(banos) else None
         tipologias.append({
             "nombre": str(t.get("nombre") or "Tipología"),
-            "dormitorios": t.get("dormitorios"), "banos": t.get("banos"),
-            "m2": f"{_num(m2, 1)} m²" if m2 else None,
+            "dormitorios": dorms, "banos": banos, "estudio": estudio,
+            "m2": f"{_num(m2, 1)} m²{'' if nuevo else ' totales'}" if m2 else None,      # en una semi-nueva lo guardado es el total (incluye la terraza)
             "valor_uf": valor if valor and valor > 0 else None,
             "valor": fmt_uf(valor),
             "ultimas": stock <= ULTIMAS_UNIDADES,
@@ -220,8 +230,15 @@ def armar_ficha(p: Dict[str, Any], slug: str) -> Dict[str, Any]:
     subsidios = (["DS19"] if p.get("acepta_ds19") else []) + (["DS1 T2/T3"] if p.get("acepta_ds1_t23") else [])
     reserva = fmt_clp(p.get("valor_reserva_clp")) or fmt_uf(p.get("valor_reserva_uf"))
     estac = fmt_uf(p.get("valor_estacionamiento_uf"))
+    if not nuevo and sn.texto_entrega(p) not in entregas:
+        entregas = [sn.texto_entrega(p)]
+    # En una semi-nueva los números del pie NO se muestran en la ficha pública mientras BUYDEPA_MOSTRAR_PIE_PUBLICO esté apagada
+    if nuevo:
+        fila_pie = ("Ahorro mínimo", fmt_uf(p.get("ahorro_minimo_uf")))
+    else:
+        fila_pie = ("Pie", sn.texto_pie(p, min((t["valor_uf"] for t in tipologias if t["valor_uf"]), default=None)) if get_settings().buydepa_mostrar_pie_publico else None)
     pago = [(k, v) for k, v in (
-        ("Ahorro mínimo", fmt_uf(p.get("ahorro_minimo_uf"))),
+        fila_pie,
         ("Reserva", reserva),
         ("Estacionamiento", f"{estac} ({'obligatorio' if p.get('estacionamiento_obligatorio') else 'opcional'})" if estac else None),
         ("Sala piloto", "Sí" if p.get("tiene_piloto") else None),
@@ -235,6 +252,7 @@ def armar_ficha(p: Dict[str, Any], slug: str) -> Dict[str, Any]:
     imagenes = _imagenes(p)
     return {
         "slug": slug, "nombre": nombre, "ubicacion": ubicacion, "nuevo": nuevo,
+        "comuna": None if nuevo else sn.comuna(p), "arrendado": (not nuevo) and sn.arrendado(p),
         "inmobiliaria": str((p.get("Inmobiliaria") or {}).get("nombre") or ""),
         "imagenes": imagenes, "og_image": imagenes[0] if imagenes else None,
         "subsidios": subsidios, "entregas": entregas, "tipologias": tipologias, "desde": desde, "pago": pago,

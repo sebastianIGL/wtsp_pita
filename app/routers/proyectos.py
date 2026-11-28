@@ -88,7 +88,10 @@ async def api_crear_proyecto(request: Request):
     _aplicar_campos_proyecto(body, payload, es_admin=_solo_admin(perfil))
     row = await _supabase_request("POST", "/Proyecto", json=payload,
         extra_headers={"Prefer": "return=representation"})
-    return row[0] if isinstance(row, list) and row else row
+    creado = row[0] if isinstance(row, list) and row else row
+    if isinstance(creado, dict):
+        creado.pop("datos_internos", None)              # nunca al navegador
+    return creado
 
 
 @router.patch("/api/proyectos/{proyecto_id}")

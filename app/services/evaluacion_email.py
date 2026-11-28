@@ -13,6 +13,7 @@ from app.clients.supabase_storage import _descargar_documento_storage
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.services import codeudor as cod
+from app.services import seminuevos as sn
 from app.services.documentos_prospecto import leer_documentos
 
 logger = logging.getLogger("wtsp_pita")
@@ -80,6 +81,7 @@ async def _enviar_email_evaluacion(
     valor_uf: float | None = None
     monto_subsidio: float | None = None
     entrega_label = "Futura"
+    proyecto_fila: Dict = {}
 
     proyecto_id_raw        = c.get("proyecto_id")
     etapa_tipologia_id_raw = c.get("etapa_tipologia_id")
@@ -87,11 +89,12 @@ async def _enviar_email_evaluacion(
         proy_rows = await _supabase_request("GET", "/Proyecto",
             params={
                 "id": f"eq.{proyecto_id_raw}",
-                "select": "nombre,ubicacion,condicion_propiedad,Inmobiliaria(nombre)",
+                "select": "nombre,ubicacion,condicion_propiedad,datos_externos,Inmobiliaria(nombre)",
                 "limit": "1",
             })
         if proy_rows:
             p = proy_rows[0]
+            proyecto_fila = p
             proyecto_nombre    = p.get("nombre") or "No registrado"
             proyecto_ubicacion = p.get("ubicacion") or "No registrada"
             condicion_propiedad = p.get("condicion_propiedad") or "nueva"
@@ -120,6 +123,10 @@ async def _enviar_email_evaluacion(
         round(valor_uf - (monto_subsidio or 0) - ahorro_f, 2)
         if valor_uf is not None else None
     )
+
+    sufijo_asunto = f"Entrega {entrega_label}"
+    if sn.es_semi(proyecto_fila):                       # una semi-nueva arrendada nunca dice «Entrega Inmediata»
+        entrega_label, sufijo_asunto = sn.etiqueta_evaluacion(proyecto_fila)
 
     def _fmt_uf(v):
         return f"UF {float(v):,.2f}".replace(",", ".") if v is not None else "No registrado"
@@ -277,7 +284,7 @@ async def _enviar_email_evaluacion(
         except Exception as e:
             logger.warning("No se pudo adjuntar '%s': %s", nombre_archivo, e)
 
-    asunto = f"Evaluación Hipotecaria {rut} – Proyecto {proyecto_nombre} Entrega {entrega_label}"
+    asunto = f"Evaluación Hipotecaria {rut} – Proyecto {proyecto_nombre} {sufijo_asunto}"
 
     logger.info("Gmail: enviando evaluación de %s a %d destinatarios (%d adjuntos)", nombre, len(destinatarios), len(adjuntos))
     for destinatario in destinatarios:

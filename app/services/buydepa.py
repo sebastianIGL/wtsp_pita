@@ -21,6 +21,7 @@ from app.clients.supabase import _supabase_request
 from app.core.config import MAX_BAJAS_PCT_DEFECTO, get_settings, leer_max_bajas_pct
 from app.core.http import http_client
 from app.core.utilidades import _safe_httpx_error
+from app.services import seminuevos as sn
 
 logger = logging.getLogger("wtsp_pita")
 
@@ -304,12 +305,45 @@ async def _sincronizar_precio_depa(existente: Dict[str, Any], item: Dict[str, An
     await _supabase_request("PATCH", "/Tipologia",
         params={"id": f"eq.{tip['id']}"}, json={"valor_uf": precio_uf},
         extra_headers={"Prefer": "return=minimal"})
-    await _supabase_request("PATCH", "/Proyecto",
-        params={"id": f"eq.{existente['id']}"},
-        json={"ahorro_minimo_uf": round(precio_uf * 0.10, 2)},
-        extra_headers={"Prefer": "return=minimal"})
     await _registrar_cambio_depa(existente.get("nombre"), fuente_id, "precio_uf", anterior, precio_uf)
     return True
+
+
+async def _sincronizar_datos_depa(existente: Dict[str, Any], item: Dict[str, Any], precio_uf: Optional[float], fuente_id: str) -> bool:
+    """Guarda lo que trae el listado en ``datos_externos`` / ``datos_internos`` (mezclando: no pisa otras claves) y deja ``ahorro_minimo_uf`` = pie total de Buydepa (contado + financiado) × precio.
+    Sin porcentajes no se toca el ahorro mínimo (queda un aviso en el log). El error nunca repite lo que se iba a guardar: ``datos_internos`` no puede salir en un log ni en la pantalla."""
+    externos, internos = sn.datos_del_item(item)
+    cambios: Dict[str, Any] = {}
+    for columna, nuevos in (("datos_externos", externos), ("datos_internos", internos)):
+        actual = existente.get(columna) if isinstance(existente.get(columna), dict) else {}
+        mezcla = {**actual, **nuevos}
+        if mezcla != actual:
+            cambios[columna] = mezcla
+    pie = sn.pie_total_uf(externos, precio_uf)
+    if pie is None:
+        logger.warning("Buydepa | buydepa-%s sin porcentajes de pie o sin precio: no se cambia su ahorro mínimo", fuente_id)
+    else:
+        try:
+            igual = abs(float(existente.get("ahorro_minimo_uf")) - pie) < 0.01
+        except (TypeError, ValueError):
+            igual = False
+        if not igual:
+            cambios["ahorro_minimo_uf"] = pie
+    if not cambios:
+        return False
+    try:
+        await _supabase_request("PATCH", "/Proyecto", params={"id": f"eq.{existente['id']}"}, json=cambios, extra_headers={"Prefer": "return=minimal"})
+    except Exception as e:
+        raise RuntimeError(f"No se pudieron guardar los datos adicionales del departamento ({type(e).__name__})") from None
+    return True
+
+
+def _motivo_seguro(e: Exception) -> str:
+    """El motivo de un fallo para el log y la pantalla de administración, sin repetir filas de la base (podrían traer datos internos)."""
+    texto = _safe_httpx_error(e)
+    if "Failing row" in texto or "datos_internos" in texto:
+        return "La base rechazó el cambio (detalle omitido)"
+    return texto
 
 
 async def _revertir_proyecto_huerfano(proyecto_id: Any) -> None:
@@ -447,7 +481,7 @@ async def _sincronizar_buydepa(usuario_id: Optional[str], origen: str):
     existentes = await _supabase_request("GET", "/Proyecto",
         params={"inmobiliaria_id": f"eq.{BUYDEPA_INMOBILIARIA_ID}",
                 "fuente_externo_id": "not.is.null",
-                "select": "id,nombre,codigo,imagen_url,imagenes,fuente_externo_id,activo,tiene_piloto"}) or []
+                "select": "id,nombre,codigo,imagen_url,imagenes,fuente_externo_id,activo,tiene_piloto,ahorro_minimo_uf,datos_externos,datos_internos"}) or []
     existentes_por_id = {e["fuente_externo_id"]: e for e in existentes}
     activos_al_inicio = sum(1 for e in existentes if e.get("activo"))
     uf_clp = await _obtener_valor_uf()
@@ -491,6 +525,8 @@ async def _sincronizar_buydepa(usuario_id: Optional[str], origen: str):
                         hubo_cambio = True
                     if await _sincronizar_precio_depa(existente, item, uf_clp, fuente_id):
                         hubo_cambio = True
+                    if await _sincronizar_datos_depa(existente, item, _precio_a_uf(item.get("listPrice"), uf_clp), fuente_id):
+                        hubo_cambio = True
                     if await _registrar_oferta_depa(existente.get("nombre"), fuente_id, item):
                         hubo_cambio = True
                     if hubo_cambio:
@@ -500,7 +536,7 @@ async def _sincronizar_buydepa(usuario_id: Optional[str], origen: str):
                     # Nuevo departamento → crear Proyecto + Etapa + Tipologia + EtapaTipologia
                     direccion  = direccion_log or f"Depto buydepa {fuente_id}"
                     precio_uf  = _precio_a_uf(item.get("listPrice"), uf_clp)
-                    ahorro_min = round(precio_uf * 0.10, 2) if precio_uf else None
+                    ahorro_min = sn.pie_total_uf(sn.datos_del_item(item)[0], precio_uf)
                     imagenes   = _imagenes_buydepa(item.get("images"))
                     codigo     = f"buydepa-{fuente_id}"
 
@@ -542,6 +578,7 @@ async def _sincronizar_buydepa(usuario_id: Optional[str], origen: str):
                             "etapa_id": etapa["id"], "tipologia_id": tipologia["id"],
                             "stock": 1 if disponible else 0,
                         }, extra_headers={"Prefer": "return=minimal"})
+                        await _sincronizar_datos_depa({"id": proyecto["id"], "ahorro_minimo_uf": ahorro_min}, item, precio_uf, fuente_id)
                     except Exception:
                         # Quedó a medio crear (sin etapa, tipología o el vínculo entre ambas) →
                         # deshacer todo para que la próxima corrida lo reintente limpio en vez
@@ -553,7 +590,7 @@ async def _sincronizar_buydepa(usuario_id: Optional[str], origen: str):
                     creados += 1
                     accion = "creado"
             except Exception as ex:
-                errores.append({"fuente_externo_id": fuente_id, "direccion": direccion_log, "motivo": _safe_httpx_error(ex)})
+                errores.append({"fuente_externo_id": fuente_id, "direccion": direccion_log, "motivo": _motivo_seguro(ex)})
                 accion = "error"
 
         yield f"data: {json.dumps({'t':'prog','n':idx,'total':total,'accion':accion,'direccion':direccion_log,'creados':creados,'actualizados':actualizados,'desactivados':desactivados,'errores':len(errores)})}\n\n"
@@ -582,7 +619,7 @@ async def _sincronizar_buydepa(usuario_id: Optional[str], origen: str):
             desactivados += 1
             actualizados += 1
         except Exception as ex:
-            errores.append({"fuente_externo_id": fuente_id, "motivo": str(ex)})
+            errores.append({"fuente_externo_id": fuente_id, "motivo": _motivo_seguro(ex)})
 
     estado_log = "ok" if not errores and not avisos and integra else "parcial"
     if not integra and not avisos:

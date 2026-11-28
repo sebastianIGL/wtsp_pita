@@ -25,6 +25,7 @@ from app.services.documentos_prospecto import descartar_documento, falta_columna
 from app.services.evaluacion_email import CONDICION_LABEL, _enviar_email_evaluacion
 from app.services import codeudor as cod
 from app.services import evaluacion_programada as ep
+from app.services import seminuevos as sn
 from app.services import recordatorios
 from app.services.prospectos import actualizar_datos_prospecto, upsert_prospecto
 from datetime import datetime, timedelta, timezone
@@ -421,15 +422,17 @@ async def api_preview_evaluacion(cliente_id: int, request: Request):
     valor_uf: float | None = None
     monto_subsidio: float | None = None
     entrega_label = "Futura"
+    proyecto_fila: dict = {}
     condicion_propiedad = "nueva"
 
     if c.get("proyecto_id"):
         proy = await _supabase_request("GET", "/Proyecto",
             params={"id": f"eq.{c['proyecto_id']}",
-                    "select": "nombre,ubicacion,condicion_propiedad,Inmobiliaria(nombre)",
+                    "select": "nombre,ubicacion,condicion_propiedad,datos_externos,Inmobiliaria(nombre)",
                     "limit": "1"})
         if proy:
             p = proy[0]
+            proyecto_fila = p
             proyecto_nombre    = p.get("nombre") or "No registrado"
             proyecto_ubicacion = p.get("ubicacion") or "No registrada"
             condicion_propiedad = p.get("condicion_propiedad") or "nueva"
@@ -453,6 +456,10 @@ async def api_preview_evaluacion(cliente_id: int, request: Request):
                     monto_subsidio = float(tip["monto_subsidio"])
                 if etapa.get("estado"):
                     entrega_label = "Inmediata" if etapa["estado"] == "entrega_inmediata" else "Futura"
+
+    sufijo_asunto = f"Entrega {entrega_label}"
+    if sn.es_semi(proyecto_fila):                       # una semi-nueva arrendada nunca dice «Entrega Inmediata»
+        entrega_label, sufijo_asunto = sn.etiqueta_evaluacion(proyecto_fila)
 
     ahorro_uf = c.get("ahorro_uf")
     ahorro_f  = float(ahorro_uf) if ahorro_uf is not None else None
@@ -487,7 +494,7 @@ async def api_preview_evaluacion(cliente_id: int, request: Request):
     return {
         "remitente": alias,
         "ejecutivos": ejecutivos,
-        "asunto": f"Evaluación Hipotecaria {rut} – Proyecto {proyecto_nombre} Entrega {entrega_label}",
+        "asunto": f"Evaluación Hipotecaria {rut} – Proyecto {proyecto_nombre} {sufijo_asunto}",
         "ahorro_requerido": ahorro_uf is None,
         "tipologia_requerida": not bool(c.get("etapa_tipologia_id")),
         "cliente": {
