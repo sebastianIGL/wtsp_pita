@@ -217,6 +217,7 @@ def armar_ficha(p: Dict[str, Any], slug: str) -> Dict[str, Any]:
         tipologias.append({
             "nombre": str(t.get("nombre") or "Tipología"),
             "dormitorios": dorms, "banos": banos, "estudio": estudio,
+            "extras": [] if nuevo else sn.estacionamientos_y_bodegas(p),
             "m2": f"{_num(m2, 1)} m²{'' if nuevo else ' totales'}" if m2 else None,      # en una semi-nueva lo guardado es el total (incluye la terraza)
             "valor_uf": valor if valor and valor > 0 else None,
             "valor": fmt_uf(valor),
@@ -252,7 +253,7 @@ def armar_ficha(p: Dict[str, Any], slug: str) -> Dict[str, Any]:
     imagenes = _imagenes(p)
     return {
         "slug": slug, "nombre": nombre, "ubicacion": ubicacion, "nuevo": nuevo,
-        "comuna": None if nuevo else sn.comuna(p), "arrendado": (not nuevo) and sn.arrendado(p),
+        "comuna": None if nuevo else sn.comuna(p), "arrendado": (not nuevo) and sn.arrendado(p), "mapa": None if nuevo else sn.mapa(p),
         "inmobiliaria": str((p.get("Inmobiliaria") or {}).get("nombre") or ""),
         "imagenes": imagenes, "og_image": imagenes[0] if imagenes else None,
         "subsidios": subsidios, "entregas": entregas, "tipologias": tipologias, "desde": desde, "pago": pago,

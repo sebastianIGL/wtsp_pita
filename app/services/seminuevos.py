@@ -10,14 +10,14 @@ Confirmado por el dueño (negocio, no por la documentación de la API):
 Las funciones son puras (no leen ni escriben la base).
 """
 import re
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 ENTREGA_VACIA = "Entrega inmediata"
 ENTREGA_ARRENDADA = "Arrendado · con renta actual"
 ENTREGA_SIN_DATO = "Entrega a coordinar"
 NOTA_BUYDEPA = "según información de Buydepa, sujeto a confirmación"
 
-CLAVES_EXTERNAS = ("comuna", "condition", "studio", "latitude", "longitude", "maxInstallments", "cashDownpaymentPercentage", "buydepaFinancingPercentage")
+CLAVES_EXTERNAS = ("comuna", "condition", "studio", "latitude", "longitude", "maxInstallments", "cashDownpaymentPercentage", "buydepaFinancingPercentage", "parkings", "storages")
 CLAVES_INTERNAS = ("slug", "realEstateAgency", "isExternal", "tags", "relativeDiscountPercentage", "hasInmersiveView")
 
 _COMUNA = re.compile(r"^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ' .-]{2,40}$")
@@ -77,6 +77,33 @@ def _numero(v: Any, minimo: float, maximo: float) -> Optional[float]:
     return v
 
 
+def _cantidad(v: Any) -> Optional[int]:
+    n = _numero(v, 0, 20)
+    return int(n) if n is not None and n == int(n) else None
+
+
+def estacionamientos_y_bodegas(p: Any) -> List[str]:
+    """«1 estacionamiento», «2 bodegas»… Solo lo que hay: un cero o un dato que no viene no se menciona."""
+    salida = []
+    for clave, uno, varios in (("parkings", "estacionamiento", "estacionamientos"), ("storages", "bodega", "bodegas")):
+        n = _cantidad(externos(p).get(clave))
+        if n:
+            salida.append(f"{n} {uno if n == 1 else varios}")
+    return salida
+
+
+def mapa(p: Any) -> Optional[Dict[str, str]]:
+    """El mapa de la ficha (OpenStreetMap, sin llave ni cookies) y el enlace para abrirlo aparte. ``None`` sin coordenadas o si caen fuera de Chile continental."""
+    lat, lon = _numero(externos(p).get("latitude"), -56.0, -17.0), _numero(externos(p).get("longitude"), -76.0, -66.0)
+    if lat is None or lon is None:
+        return None
+    return {
+        "marco": (f"https://www.openstreetmap.org/export/embed.html?bbox={lon - 0.006:.6f}%2C{lat - 0.004:.6f}%2C{lon + 0.006:.6f}%2C{lat + 0.004:.6f}"
+                  f"&layer=mapnik&marker={lat:.6f}%2C{lon:.6f}"),
+        "enlace": f"https://www.google.com/maps/search/?api=1&query={lat:.6f}%2C{lon:.6f}",
+    }
+
+
 def datos_del_item(item: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """``(datos_externos, datos_internos)`` de un departamento del listado de Buydepa. Todas las claves van siempre (con ``None`` si no vienen): un dato que dejó de venir no puede quedar viejo."""
     cuotas = _numero(item.get("maxInstallments"), 0, 600)
@@ -90,6 +117,8 @@ def datos_del_item(item: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str, Any]
         "maxInstallments": int(cuotas) if cuotas is not None else None,
         "cashDownpaymentPercentage": _numero(item.get("cashDownpaymentPercentage"), 0, 100),
         "buydepaFinancingPercentage": _numero(item.get("buydepaFinancingPercentage"), 0, 100),
+        "parkings": _cantidad(item.get("parkings")),
+        "storages": _cantidad(item.get("storages")),
     }
     internos = {
         "slug": item.get("slug") if isinstance(item.get("slug"), str) else None,

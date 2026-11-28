@@ -289,6 +289,16 @@ async def _completar_tipologia_depa(existente: Dict[str, Any], item: Dict[str, A
     return True
 
 
+async def _reactivar_tipologia_depa(existente: Dict[str, Any]) -> bool:
+    """Un departamento disponible no puede quedar con su tipología en «agotado» (así nacía si estaba reservado al crearlo, y la ficha seguía diciendo que no había unidades).
+    Solo escribe si hay algo que corregir; una tipología que alguien dejó «inactivo» no se toca."""
+    filtro = {"proyecto_id": f"eq.{existente['id']}", "estado": "eq.agotado"}
+    if not await _supabase_request("GET", "/Tipologia", params={**filtro, "select": "id", "limit": "1"}):
+        return False
+    await _supabase_request("PATCH", "/Tipologia", params=filtro, json={"estado": "activo"}, extra_headers={"Prefer": "return=minimal"})
+    return True
+
+
 async def _sincronizar_precio_depa(existente: Dict[str, Any], item: Dict[str, Any],
                                    uf_clp: float, fuente_id: str) -> bool:
     precio_uf = _precio_a_uf(item.get("listPrice"), uf_clp)
@@ -516,6 +526,8 @@ async def _sincronizar_buydepa(usuario_id: Optional[str], origen: str):
                         if not disponible:
                             desactivados += 1
                     if await _completar_tipologia_depa(existente, item, uf_clp, disponible):
+                        hubo_cambio = True
+                    if disponible and await _reactivar_tipologia_depa(existente):
                         hubo_cambio = True
                     if await _normalizar_codigo_depa(existente, fuente_id):
                         hubo_cambio = True

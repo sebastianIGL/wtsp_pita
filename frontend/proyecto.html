@@ -38,6 +38,7 @@
   .ficha-pago div { padding: 1rem 1.25rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
   .ficha-pago dt { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-subtle); }
   .ficha-pago dd { font-size: 1.1rem; font-weight: 700; color: var(--ink); margin-top: 0.2rem; }
+  .ficha-mapa { display: block; width: 100%; height: 360px; border: 1px solid var(--border); border-radius: var(--radius); }
   .ficha-nota { font-size: 0.82rem; color: var(--text-subtle); max-width: 760px; line-height: 1.6; }
   .ficha-barra { display: none; }
   @media (max-width: 860px) {
@@ -128,6 +129,7 @@
               {%- if t.dormitorios is not none %}{% set _ = datos.append(t.dormitorios ~ (" dormitorio" if t.dormitorios == 1 else " dormitorios")) %}{% endif -%}
               {%- if t.banos is not none %}{% set _ = datos.append(t.banos ~ (" baño" if t.banos == 1 else " baños")) %}{% endif -%}
               {%- if t.m2 %}{% set _ = datos.append(t.m2) %}{% endif -%}
+              {%- for x in t.extras %}{% set _ = datos.append(x) %}{% endfor -%}
               {{ datos | join(" · ") if datos else ("Consulta los detalles" if ficha.nuevo else "") }}
             </p>
             {% if t.valor %}<p class="ficha-tip-precio"><span style="font-size:0.8rem;font-weight:600;color:var(--text-subtle);letter-spacing:0.05em;text-transform:uppercase">Desde </span>{{ t.valor }}</p>{% endif %}
@@ -149,6 +151,17 @@
         {% for etiqueta, valor in ficha.pago %}<div><dt>{{ etiqueta }}</dt><dd>{{ valor }}</dd></div>{% endfor %}
       </dl>
       <p style="margin-top:1.1rem"><a href="/calculadora?proyecto={{ ficha.slug }}" class="btn btn-outline">Calcula cuánto te falta ahorrar</a></p>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if ficha.mapa %}
+  <section class="section-sm" id="ubicacion">
+    <div class="container">
+      <h2 class="section-h">Ubicación</h2>
+      <iframe class="ficha-mapa" src="{{ ficha.mapa.marco }}" title="Mapa de {{ ficha.nombre }}" loading="lazy"></iframe>
+      <p style="margin-top:1.1rem"><a href="{{ ficha.mapa.enlace }}" class="btn btn-outline" target="_blank" rel="noopener noreferrer">Abrir en Google Maps</a></p>
+      <p class="ficha-nota" style="margin-top:0.75rem">Ubicación referencial. Mapa de © colaboradores de OpenStreetMap.</p>
     </div>
   </section>
   {% endif %}
