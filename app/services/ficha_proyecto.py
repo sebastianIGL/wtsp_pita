@@ -46,6 +46,10 @@ _SELECT_FICHA = (
 
 _indice: Dict[str, Any] = {"fichas": None, "ts": 0.0, "por_id": {}}   # fichas: slug → {"id", "nuevo"} de cada proyecto público; por_id: id → slug; 5 min
 _fichas: Dict[str, Tuple[float, Dict[str, Any]]] = {}              # id → (hora, fila de la base), 5 min
+_semis: Dict[str, Any] = {"filas": None, "ts": None}               # semi-nuevas para «parecidas»; se renueva junto con el índice
+MAX_PARECIDAS = 3
+MARGEN_PRECIO = 0.15             # «precio similar»: hasta 15 % más o menos
+_SELECT_PARECIDAS = f"id,nombre,imagen_url,imagenes,activo,condicion_propiedad,datos_externos,{_RELACION_DUENO},Tipologia(valor_uf,dormitorios,banos)"
 _MAX_FICHAS = 300
 
 _MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
@@ -314,6 +318,44 @@ async def _fila(proyecto_id: str) -> Optional[Dict[str, Any]]:
     return filas[0]
 
 
+def _precio(p: Dict[str, Any]) -> Optional[float]:
+    precios = [n for n in (_a_numero(t.get("valor_uf")) for t in p.get("Tipologia") or []) if n and n > 0]
+    return min(precios) if precios else None
+
+
+def elegir_parecidas(actual: Dict[str, Any], otras: List[Dict[str, Any]], slugs: Dict[str, str]) -> List[Dict[str, Any]]:
+    """Hasta 3 semi-nuevas públicas de la **misma comuna**, **precio similar** (±15 %) y **mismo uso** (para vivir o para invertir; si la actual no lo informa, cualquiera).
+    Primero las que tienen fotos y, entre ellas, las de precio más cercano. Sin comuna o sin precio no se propone nada."""
+    precio, comuna, uso = _precio(actual), _sin_tildes(sn.comuna(actual)), sn.uso(actual)
+    if not (sn.es_semi(actual) and precio and comuna):
+        return []
+    candidatas = []
+    for p in otras:
+        pid, v = str(p.get("id")), _precio(p)
+        if (pid == str(actual.get("id")) or pid not in slugs or not es_publico(p) or not sn.es_semi(p) or not v
+                or _sin_tildes(sn.comuna(p)) != comuna or abs(v - precio) > precio * MARGEN_PRECIO or (uso and sn.uso(p) != uso)):
+            continue
+        fotos, tip = _imagenes(p), (p.get("Tipologia") or [{}])[0]
+        candidatas.append(((not fotos, abs(v - precio), str(p.get("nombre"))), {
+            "slug": slugs[pid], "nombre": str(p.get("nombre")), "imagen": fotos[0] if fotos else None, "precio": fmt_uf(v), "comuna": sn.comuna(p),
+            "dormitorios": tip.get("dormitorios"), "banos": tip.get("banos"), "uso": sn.uso(p)}))
+    return [x for _, x in sorted(candidatas, key=lambda c: c[0])[:MAX_PARECIDAS]]
+
+
+async def _parecidas(actual: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Es un extra de la ficha: si algo falla, la página sale igual sin ese bloque."""
+    if not sn.es_semi(actual):
+        return []
+    try:
+        if _semis["filas"] is None or _semis["ts"] != _indice["ts"]:
+            filas = await _supabase_request("GET", "/Proyecto", params={"condicion_propiedad": "eq.semi-nueva", "activo": "eq.true", "select": _SELECT_PARECIDAS, "limit": "1000"}) or []
+            _semis["filas"], _semis["ts"] = filas, _indice["ts"]
+        return elegir_parecidas(actual, _semis["filas"], _indice["por_id"])
+    except Exception as e:
+        logger.warning("Ficha de proyecto | no se pudieron leer las viviendas parecidas (%s)", type(e).__name__)
+        return []
+
+
 async def obtener_ficha(slug: str) -> Optional[Dict[str, Any]]:
     """Los datos de la página del proyecto, o None si el slug no existe, el proyecto no está activo o está entre los ocultos del sitio público."""
     if len(slug) > SLUG_MAX or not SLUG_VALIDO.match(slug):
@@ -325,4 +367,4 @@ async def obtener_ficha(slug: str) -> Optional[Dict[str, Any]]:
     fila = await _fila(proyecto_id)
     if not fila or not es_publico(fila):
         return None
-    return armar_ficha(fila, slug)
+    return {**armar_ficha(fila, slug), "parecidas": await _parecidas(fila)}

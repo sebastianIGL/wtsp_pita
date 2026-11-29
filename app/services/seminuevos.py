@@ -104,6 +104,13 @@ def mapa(p: Any) -> Optional[Dict[str, str]]:
     }
 
 
+def uso(p: Any) -> Optional[str]:
+    """Para qué se ofrece: ``"invertir"`` (hay un inquilino), ``"vivir"`` (desocupada o proyecto nuevo) o ``None`` si Buydepa no lo informa."""
+    if not es_semi(p):
+        return "vivir"
+    return {"rented": "invertir", "vacant": "vivir"}.get(condicion(p))
+
+
 def datos_del_item(item: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """``(datos_externos, datos_internos)`` de un departamento del listado de Buydepa. Todas las claves van siempre (con ``None`` si no vienen): un dato que dejó de venir no puede quedar viejo."""
     cuotas = _numero(item.get("maxInstallments"), 0, 600)

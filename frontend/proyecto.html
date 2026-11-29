@@ -166,6 +166,29 @@
   </section>
   {% endif %}
 
+  {% if ficha.parecidas %}
+  <section class="section-sm" id="parecidas">
+    <div class="container">
+      <h2 class="section-h">Viviendas parecidas</h2>
+      <p class="ficha-nota" style="margin-bottom:1.1rem">En la misma comuna y de precio similar.</p>
+      <div class="ficha-grid">
+        {% for v in ficha.parecidas %}
+        <a class="card" href="/viviendas/{{ v.slug }}" style="overflow:hidden;text-decoration:none;color:inherit;display:block">
+          <div style="height:170px;background:linear-gradient(135deg,#1651d6,#0b2a6b);display:flex;align-items:center;justify-content:center">
+            {% if v.imagen %}<img src="{{ v.imagen }}" alt="{{ v.nombre }}" loading="lazy" style="width:100%;height:100%;object-fit:cover" />{% else %}<span style="color:#fff;font-weight:600;font-size:0.9rem">Fotos próximamente</span>{% endif %}
+          </div>
+          <div style="padding:1.1rem">
+            <h3 style="font-weight:700;font-size:0.98rem;margin-bottom:0.35rem">{{ v.nombre }}</h3>
+            <p style="font-size:0.9rem;font-weight:700;color:var(--blue)">{{ v.precio }}{% if v.dormitorios is not none %} · {{ v.dormitorios }}D{% if v.banos is not none %}/{{ v.banos }}B{% endif %}{% endif %}</p>
+            <p class="ficha-nota">{{ v.comuna }}{% if v.uso == "invertir" %} · Arrendada{% elif v.uso == "vivir" %} · Desocupada{% endif %}</p>
+          </div>
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+  {% endif %}
+
   <section class="section-sm" style="padding-top:0">
     <div class="container">
       <p class="ficha-nota">Valores referenciales en UF, sujetos a disponibilidad y a cambios sin previo aviso de la inmobiliaria. El subsidio y el crédito hipotecario dependen de tu situación y se evalúan caso a caso: en QueSubsidio te ayudamos a revisarlo, sin costo para ti.</p>

@@ -15,6 +15,7 @@ from app.core.cache_proyectos import _CACHE_TTL, _cache_proyectos
 from app.core.config import get_settings
 from app.core.rate_limit import _rate_limit_ok, ip_cliente
 from app.services import calculadora, mi_camino
+from app.services import seminuevos as sn
 from app.services.consentimientos import registrar_consentimiento
 from app.services.ficha_proyecto import asignar_slugs, es_publico, slugs_por_id
 from fastapi import APIRouter, Request, Response
@@ -55,12 +56,12 @@ async def api_calculadora_proyecto(slug: str):
 @router.get("/api/proyectos-landing")
 async def api_proyectos_landing(limite: int = 12):
     """Proyectos públicos para la vitrina (sin autenticación): activos, nuevos primero y luego
-    semi-nuevos (solo con fotos). Con límite menor al total, los semi-nuevos se muestrean al azar."""
-    limite = max(1, min(int(limite), 150))
+    semi-nuevos (los con fotos antes que los sin fotos). Con límite menor al total, los semi-nuevos con fotos se muestrean al azar (así el carrusel de la portada no muestra tarjetas vacías)."""
+    limite = max(1, min(int(limite), 500))
     now = time.time()
     if not (_cache_proyectos["data"] and now - _cache_proyectos["ts"] < _CACHE_TTL):
         rows = await _supabase_request("GET", "/Proyecto", params={
-            "select": "id,nombre,imagen_url,imagenes,ubicacion,activo,condicion_propiedad,fuente_externo_id,"
+            "select": "id,nombre,imagen_url,imagenes,ubicacion,activo,condicion_propiedad,fuente_externo_id,datos_externos,"
                       "Inmobiliaria(nombre,Empresa(nombre)),Tipologia(valor_uf,dormitorios,banos,superficie_util_m2)",
             "order": "nombre.asc",
             "limit": "1000",
@@ -87,10 +88,14 @@ async def api_proyectos_landing(limite: int = 12):
                 "ubicacion": r.get("ubicacion") or "",
                 "condicion": condicion,
                 "slug":      slugs.get(str(r.get("id"))),
+                "uso":       sn.uso(r),                    # para los filtros de la vitrina: «vivir», «invertir» o sin dato
+                "comuna":    sn.comuna(r) if condicion != "nueva" else sn.comuna_de_direccion(r.get("ubicacion")) or (r.get("ubicacion") or "").strip() or None,
             }
             if condicion == "nueva":
+                precios = [t.get("valor_uf") for t in (r.get("Tipologia") or []) if isinstance(t.get("valor_uf"), (int, float))]
+                item["precio_desde"] = min(precios) if precios else None
                 nuevos.append(item)
-            elif imagenes:
+            else:
                 tip = (r.get("Tipologia") or [None])[0] or {}
                 item.update({
                     "precio_uf":   tip.get("valor_uf"),
@@ -105,7 +110,9 @@ async def api_proyectos_landing(limite: int = 12):
     nuevos = _cache_proyectos["data"]["nuevos"]
     semi = _cache_proyectos["data"]["semi"]
     cupo = max(0, limite - len(nuevos))
-    elegidos_semi = semi if cupo >= len(semi) else random.sample(semi, cupo)
+    con_fotos = [x for x in semi if x["imagen"]]
+    sin_fotos = [x for x in semi if not x["imagen"]]
+    elegidos_semi = (con_fotos if cupo >= len(con_fotos) else random.sample(con_fotos, cupo)) + sin_fotos
     return {"proyectos": (nuevos + elegidos_semi)[:limite], "total": len(nuevos) + len(semi)}
 
 

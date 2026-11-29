@@ -6,7 +6,7 @@ APAGADO por defecto (``SEGUIMIENTO_AUTOMATICO``): sin la variable no hace nada n
      → se avisa por WhatsApp a su ejecutivo Y a administración (administradores y owner con celular) y se deja una nota del sistema;
      → si hay una plantilla «por defecto» configurada (``TEMPLATE_SIN_ATENDER_WA``), se le escribe al cliente (cuenta como su primer WhatsApp). Una sola vez por asignación.
   B. «Remarketing»: un cliente abierto, ya contactado, que lleva más de 7 días sin responder ni volver a cotizar.
-     → si hay una plantilla de remarketing configurada (``TEMPLATE_REMARKETING_WA``), se le escribe. No se repite antes de 7 días.
+     → si hay una plantilla de remarketing configurada (``TEMPLATE_REMARKETING_WA``), se le escribe. No se repite antes de 7 días y nunca más de 2 veces por cliente.
 
 Seguridad: nunca se le escribe a quien pidió la baja de WhatsApp; cada paquete tiene un tope de envíos (para no gastar de golpe ni quemar la calidad del número); el cliente se «reclama» en la base ANTES de
 enviar (si el servidor se reinicia a medias, no se repite); un fallo con un cliente no detiene a los demás; solo plantillas de texto (sin encabezado de imagen). Con las plantillas vacías solo se avisa al equipo.
@@ -39,6 +39,8 @@ ESPERA_MAX_ERROR_S = 3600
 HORAS_SIN_ATENDER = 24
 DIAS_REMARKETING = 7
 TOPE_ALERTAS = 25               # por ciclo
+MAX_REMARKETING = 2             # mensajes de remarketing por cliente, en total (decisión del dueño, 2026-11-29)
+PAGINA_REMARKETING = 300
 TOPE_REMARKETING = 20           # por ciclo (≈ 120 por hora como máximo)
 PAUSA_ENTRE_ENVIOS_S = 0.5
 _TEXTO_ADMIN = "Sin atender más de 24 h (ejecutivo: {ejecutivo})"
@@ -159,6 +161,19 @@ async def alertar_sin_atender(ahora: Optional[datetime] = None) -> int:
 
 # ── B. Remarketing a los 7 días ─────────────────────────────────────────────────────────────────────
 
+async def _sin_respuesta(filas: List[Dict[str, Any]], limite: datetime) -> List[Dict[str, Any]]:
+    """De esas filas, las abiertas, sin volver a cotizar y sin haber escrito en la última semana."""
+    candidatos = [c for c in filas if (c.get("estado_gestion") or "") not in SIN_TEMPERATURA and not ((_fecha(c.get("recotizo_en")) or limite) > limite)]
+    if not candidatos:
+        return []
+    ids = ",".join(str(c["id"]) for c in candidatos)
+    ultimo: Dict[Any, datetime] = {}
+    for p in await _supabase_request("GET", "/Prospecto", params={"cliente_id": f"in.({ids})", "select": "cliente_id,ultimo_entrante_en", "limit": "1000"}) or []:
+        t = _fecha(p.get("ultimo_entrante_en"))
+        if t and (p.get("cliente_id") not in ultimo or t > ultimo[p["cliente_id"]]):
+            ultimo[p["cliente_id"]] = t
+    return [c for c in candidatos if ultimo.get(c["id"], limite) <= limite]          # quien respondió en la última semana no recibe remarketing
+
 async def remarketing(ahora: Optional[datetime] = None) -> int:
     """Escribe la plantilla de remarketing a los clientes abiertos y contactados que llevan más de 7 días sin responder ni volver a cotizar. Sin plantilla configurada no hace nada."""
     plantilla = get_settings().template_remarketing_wa.strip()
@@ -166,27 +181,34 @@ async def remarketing(ahora: Optional[datetime] = None) -> int:
         return 0
     ahora = ahora or datetime.now(timezone.utc)
     limite = ahora - timedelta(days=DIAS_REMARKETING)
-    filas = await _supabase_request("GET", "/Cliente", params=[
-        ("primer_wtsp_en", f"lt.{_iso(limite)}"), ("archivado", "not.is.true"), ("Telefono", "not.is.null"),
-        ("or", f"(remarketing_en.is.null,remarketing_en.lt.{_iso(limite)})"),
-        ("select", "id,Contacto,Rut,Telefono,proyecto_id,estado_gestion,primer_wtsp_en,recotizo_en,remarketing_en,Tramo de renta"), ("order", "primer_wtsp_en.asc"), ("limit", "300")]) or []
-    candidatos = [c for c in filas if (c.get("estado_gestion") or "") not in SIN_TEMPERATURA and not ((_fecha(c.get("recotizo_en")) or limite) > limite)]
-    if not candidatos:
-        return 0
-    ids = ",".join(str(c["id"]) for c in candidatos)
-    ultimo: Dict[Any, datetime] = {}
-    for p in await _supabase_request("GET", "/Prospecto", params={"cliente_id": f"in.({ids})", "select": "cliente_id,ultimo_entrante_en", "limit": "1000"}) or []:
-        t = _fecha(p.get("ultimo_entrante_en"))
-        if t and (p.get("cliente_id") not in ultimo or t > ultimo[p["cliente_id"]]):
-            ultimo[p["cliente_id"]] = t
-    por_enviar = [c for c in candidatos if ultimo.get(c["id"], limite) <= limite][:TOPE_REMARKETING]          # quien respondió en la última semana no recibe remarketing
+    por_enviar: List[Dict[str, Any]] = []
+    desde = 0
+    while len(por_enviar) < TOPE_REMARKETING:          # por páginas: los cerrados o los que respondieron no dejan fuera a los que vienen detrás
+        filas = await _supabase_request("GET", "/Cliente", params=[
+            ("primer_wtsp_en", f"lt.{_iso(limite)}"), ("archivado", "not.is.true"), ("Telefono", "not.is.null"), ("remarketing_envios", f"lt.{MAX_REMARKETING}"),
+            ("or", f"(remarketing_en.is.null,remarketing_en.lt.{_iso(limite)})"),
+            ("select", "id,Contacto,Rut,Telefono,proyecto_id,estado_gestion,primer_wtsp_en,recotizo_en,remarketing_en,remarketing_envios,Tramo de renta"),
+            ("order", "primer_wtsp_en.asc"), ("limit", str(PAGINA_REMARKETING)), ("offset", str(desde))]) or []
+        por_enviar += await _sin_respuesta(filas, limite)
+        if len(filas) < PAGINA_REMARKETING:
+            break
+        desde += PAGINA_REMARKETING
+    por_enviar = por_enviar[:TOPE_REMARKETING]
     enviados = 0
     for c in por_enviar:
+        previos = int(c.get("remarketing_envios") or 0)
         try:
-            await _supabase_request("PATCH", "/Cliente", params={"id": f"eq.{c['id']}"}, json={"remarketing_en": _iso(ahora)}, extra_headers={"Prefer": "return=minimal"})          # se reclama antes de enviar
-            if await enviar_plantilla(c, plantilla, primer_contacto=False):
+            # se reclama antes de enviar (un reinicio no lo repite ni pasa del máximo); si no sale, el intento se devuelve
+            await _supabase_request("PATCH", "/Cliente", params={"id": f"eq.{c['id']}"}, json={"remarketing_en": _iso(ahora), "remarketing_envios": previos + 1}, extra_headers={"Prefer": "return=minimal"})
+            salio = False
+            try:
+                salio = await enviar_plantilla(c, plantilla, primer_contacto=False)
+            finally:
+                if not salio:
+                    await _supabase_request("PATCH", "/Cliente", params={"id": f"eq.{c['id']}"}, json={"remarketing_envios": previos}, extra_headers={"Prefer": "return=minimal"})
+            if salio:
                 enviados += 1
-                await cd.nota_del_sistema(c["id"], "Remarketing: se le envió la plantilla por llevar más de 7 días sin responder.", autor="Sistema")
+                await cd.nota_del_sistema(c["id"], f"Remarketing ({previos + 1} de {MAX_REMARKETING}): se le envió la plantilla por llevar más de 7 días sin responder.", autor="Sistema")
         except Exception as e:
             logger.warning("Seguimiento | no se pudo enviar el remarketing al cliente %s (%s)", c.get("id"), type(e).__name__)
         await asyncio.sleep(PAUSA_ENTRE_ENVIOS_S)
