@@ -38,6 +38,14 @@
   .ficha-pago div { padding: 1rem 1.25rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
   .ficha-pago dt { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-subtle); }
   .ficha-pago dd { font-size: 1.1rem; font-weight: 700; color: var(--ink); margin-top: 0.2rem; }
+  .ficha-pie { max-width: 560px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: 1.25rem; margin-bottom: 1rem; }
+  .ficha-pie-total { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem; padding-bottom: 0.9rem; border-bottom: 1px solid var(--border); }
+  .ficha-pie-total span { font-weight: 700; color: var(--ink); }
+  .ficha-pie-total strong { font-size: 1.7rem; font-weight: 800; color: var(--blue); letter-spacing: -0.02em; }
+  .ficha-pie-partes { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0.9rem; margin: 0.9rem 0; }
+  .ficha-pie-parte span { display: block; font-size: 0.85rem; color: var(--text-muted); }
+  .ficha-pie-parte strong { display: block; font-size: 1.25rem; font-weight: 800; color: var(--ink); }
+  .ficha-pie-parte small { display: block; font-size: 0.82rem; color: var(--text-subtle); }
   .ficha-mapa { display: block; width: 100%; height: 360px; border: 1px solid var(--border); border-radius: var(--radius); }
   .ficha-nota { font-size: 0.82rem; color: var(--text-subtle); max-width: 760px; line-height: 1.6; }
   .ficha-barra { display: none; }
@@ -143,13 +151,25 @@
     </div>
   </section>
 
-  {% if ficha.pago %}
+  {% if ficha.pago or ficha.pie %}
   <section class="section-sm" id="como-se-paga">
     <div class="container">
-      <h2 class="section-h">Cómo se paga</h2>
+      <h2 class="section-h">{% if ficha.pie %}¿Cuánto necesitas para el pie?{% else %}Condiciones de compra{% endif %}</h2>
+      {% if ficha.pie %}
+      <div class="ficha-pie">
+        <p class="ficha-pie-total"><span>Pie total ({{ ficha.pie.total_pct }})</span><strong>{{ ficha.pie.total }}</strong></p>
+        <div class="ficha-pie-partes">
+          <div class="ficha-pie-parte"><span>Al contado ({{ ficha.pie.contado_pct }})</span><strong>{{ ficha.pie.contado }}</strong><small>Se paga de una vez</small></div>
+          <div class="ficha-pie-parte"><span>Financiado ({{ ficha.pie.financiado_pct }})</span><strong>{{ ficha.pie.financiado }}</strong><small>{% if ficha.pie.cuotas %}Hasta en {{ ficha.pie.cuotas }} cuotas{% else %}Forma de pago por confirmar{% endif %}</small></div>
+        </div>
+        <p class="ficha-nota">{{ ficha.pie.nota }}</p>
+      </div>
+      {% endif %}
+      {% if ficha.pago %}
       <dl class="ficha-pago">
         {% for etiqueta, valor in ficha.pago %}<div><dt>{{ etiqueta }}</dt><dd>{{ valor }}</dd></div>{% endfor %}
       </dl>
+      {% endif %}
       <p style="margin-top:1.1rem"><a href="/calculadora?proyecto={{ ficha.slug }}" class="btn btn-outline">Calcula cuánto te falta ahorrar</a></p>
     </div>
   </section>
@@ -169,7 +189,7 @@
   {% if ficha.parecidas %}
   <section class="section-sm" id="parecidas">
     <div class="container">
-      <h2 class="section-h">Viviendas parecidas</h2>
+      <h2 class="section-h">También te recomendamos</h2>
       <p class="ficha-nota" style="margin-bottom:1.1rem">En la misma comuna y de precio similar.</p>
       <div class="ficha-grid">
         {% for v in ficha.parecidas %}

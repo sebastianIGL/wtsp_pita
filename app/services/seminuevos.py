@@ -111,6 +111,19 @@ def uso(p: Any) -> Optional[str]:
     return {"rented": "invertir", "vacant": "vivir"}.get(condicion(p))
 
 
+def desglose_pie(p: Any, precio_uf: Any) -> Optional[Dict[str, Any]]:
+    """El mismo esquema de ``texto_pie`` por partes, para dibujarlo en la ficha. ``None`` si faltan los porcentajes o el precio."""
+    pct = porcentajes(externos(p))
+    if pct is None or not isinstance(precio_uf, (int, float)) or isinstance(precio_uf, bool) or precio_uf <= 0:
+        return None
+    contado, financiado = pct
+    cuotas = externos(p).get("maxInstallments")
+    uf = lambda x: f"{_n(precio_uf * x / 100)} UF"
+    return {"total_pct": f"{_n(contado + financiado)} %", "total": uf(contado + financiado), "contado_pct": f"{_n(contado)} %", "contado": uf(contado),
+            "financiado_pct": f"{_n(financiado)} %", "financiado": uf(financiado), "cuotas": int(cuotas) if isinstance(cuotas, int) and cuotas > 0 else None,
+            "nota": "Según información de Buydepa, sujeto a confirmación."}
+
+
 def datos_del_item(item: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """``(datos_externos, datos_internos)`` de un departamento del listado de Buydepa. Todas las claves van siempre (con ``None`` si no vienen): un dato que dejó de venir no puede quedar viejo."""
     cuotas = _numero(item.get("maxInstallments"), 0, 600)

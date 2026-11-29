@@ -238,10 +238,15 @@ def armar_ficha(p: Dict[str, Any], slug: str) -> Dict[str, Any]:
     if not nuevo and sn.texto_entrega(p) not in entregas:
         entregas = [sn.texto_entrega(p)]
     # En una semi-nueva los números del pie NO se muestran en la ficha pública mientras BUYDEPA_MOSTRAR_PIE_PUBLICO esté apagada
+    pie = None
     if nuevo:
         fila_pie = ("Ahorro mínimo", fmt_uf(p.get("ahorro_minimo_uf")))
+    elif get_settings().buydepa_mostrar_pie_publico:
+        precio_pie = min((t["valor_uf"] for t in tipologias if t["valor_uf"]), default=None)
+        pie = sn.desglose_pie(p, precio_pie)                               # con precio se dibuja por partes; sin él, en una frase
+        fila_pie = ("Pie", None if pie else sn.texto_pie(p, precio_pie))
     else:
-        fila_pie = ("Pie", sn.texto_pie(p, min((t["valor_uf"] for t in tipologias if t["valor_uf"]), default=None)) if get_settings().buydepa_mostrar_pie_publico else None)
+        fila_pie = ("Pie", None)
     pago = [(k, v) for k, v in (
         fila_pie,
         ("Reserva", reserva),
@@ -260,7 +265,7 @@ def armar_ficha(p: Dict[str, Any], slug: str) -> Dict[str, Any]:
         "comuna": None if nuevo else sn.comuna(p), "arrendado": (not nuevo) and sn.arrendado(p), "mapa": None if nuevo else sn.mapa(p),
         "inmobiliaria": str((p.get("Inmobiliaria") or {}).get("nombre") or ""),
         "imagenes": imagenes, "og_image": imagenes[0] if imagenes else None,
-        "subsidios": subsidios, "entregas": entregas, "tipologias": tipologias, "desde": desde, "pago": pago,
+        "subsidios": subsidios, "entregas": entregas, "tipologias": tipologias, "desde": desde, "pago": pago, "pie": pie,
         "titulo": f"{nombre}{en} — QueSubsidio",
         "descripcion": _recortar(resumen, 300),
         "ruta": f"/viviendas/{slug}",

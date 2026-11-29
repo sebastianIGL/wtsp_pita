@@ -73,7 +73,7 @@ uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 
 ## Ficha pública de un proyecto (`/viviendas/{slug}`)
 - `app/services/ficha_proyecto.py` + `frontend/proyecto.html`. Muestra galería, etiquetas (subsidios y entrega), las tipologías
-  **activas con stock** («Disponible» o «Últimas unidades» hasta 3 unidades; el número exacto nunca se muestra), «Cómo se paga»
+  **activas con stock** («Disponible» o «Últimas unidades» hasta 3 unidades; el número exacto nunca se muestra), «Condiciones de compra» (en las semi-nuevas, «¿Cuánto necesitas para el pie?», por partes)
   (ahorro mínimo, reserva, estacionamiento, sala piloto, solo lo que tenga dato), la inmobiliaria y el aviso de valores
   referenciales. Solo proyectos activos; si no existe o está inactivo responde 404 con página amable y `noindex`.
 - **El slug es estable** (`Proyecto.slug`, SQL `supabase/migraciones/2026-11-18_proyecto_slug_estable.sql`): la primera vez que un proyecto
