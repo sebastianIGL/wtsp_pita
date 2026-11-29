@@ -2551,9 +2551,11 @@ function _fichaTarjeta(c, x) {
     ['Estado', `<span class="eg-badge ${eg.cls}">${esc(eg.label)}</span>`, true], ['Sujeto de crédito', _chipCredito(c) ? `<span class="inline-flex items-center gap-2">${_chipCredito(c)}<span class="text-xs">${esc(c.credito_motivo || '')}</span></span>` : '', true], ['Sueldo requerido', _sueldoRequerido(c)], ['Antigüedad laboral', _antiguedadTexto(c)], ['Deudas', _deudasTexto(c)],
     ['Temperatura', _temperaturaDe(c) == null ? '' : `<span class="inline-flex items-center gap-2">${_circuloTemp(c)}<span>${esc(c.temperatura_motivo || '')}</span></span>`, true], ['Ejecutivo', c.usuario_id ? _nombreUsuario(c.usuario_id) : ''], ['Ahorro', _ahorroUF(c)],
     ['Próxima acción', px.tipo === 'nada' ? '' : [px.texto, px.nota].filter(Boolean).join(' · ')]]                  // cada valor se escapa dentro de _filaFicha (salvo los que ya son HTML armado aquí con esc())
+  const r = p?.renta
+  if (r) filas.push(['Arriendo actual', `${esc(r.arriendo)} al mes${r.rentabilidad ? ' · ' + esc(r.rentabilidad) + ' bruta anual' : ''}<span class="block text-xs sub-text">${esc(r.nota)}</span>`, true])
   const ultima = c.nota_ultima && c.nota_ultima.texto ? c.nota_ultima : null
   const id = Number(c.id), nombre = esc(c.Contacto || '')
-  return `<div class="kb-ficha" data-kb-ficha="${id}"><dl>${filas.map(([r, v, h]) => _filaFicha(r, v, h, ['Correo', 'Proyecto', 'Próxima acción'].includes(r))).join('')}</dl>${ultima
+  return `<div class="kb-ficha" data-kb-ficha="${id}"><dl>${filas.map(([r, v, h]) => _filaFicha(r, v, h, ['Correo', 'Proyecto', 'Próxima acción', 'Arriendo actual'].includes(r))).join('')}</dl>${ultima
     ? `<div class="kb-nota mt-3" style="font-size:.8rem"><span style="-webkit-line-clamp:6">📝 ${esc(ultima.texto)}</span><small>${esc([ultima.autor, haceTexto(ultima.creado_en, x.ahora)].filter(Boolean).join(' · '))}</small></div>` : ''}
     <div class="kb-ficha-acciones">
       ${_puedeChatbot() ? `<button type="button" data-id="${id}" data-nombre="${nombre}" onclick="abrirSelectorTemplate(+this.dataset.id, this.dataset.nombre)" class="ld-wa" data-ficha="plantilla">Enviar plantilla</button>` : ''}
@@ -2750,7 +2752,9 @@ function _dibujarMontosCotizacion(d) {
   const cot = d.cotizacion, m = cot.montos || {}
   document.getElementById('cot-resumen').innerHTML = d.resumen.map(f => `<li class="flex items-center justify-between gap-3 px-4 py-2 border-b eval-divider last:border-b-0 ${f.destacada ? 'font-semibold' : ''}" ${f.destacada ? 'style="background:rgba(14,165,233,.10)"' : ''}>
       <span class="val-text">${esc(f.rotulo)}</span> <span class="text-right val-text">${esc(f.uf)}${f.pesos ? ` <span class="block text-xs font-normal sub-text">aprox. ${esc(f.pesos)}</span>` : ''}</span></li>`).join('')
-  document.getElementById('cot-otros').innerHTML = d.otros.map(o => `<li>${esc(o.rotulo)}: <b class="val-text">${esc(o.valor)}</b></li>`).join('')
+  const r = cot.renta
+  document.getElementById('cot-otros').innerHTML = d.otros.map(o => `<li>${esc(o.rotulo)}: <b class="val-text">${esc(o.valor)}</b></li>`).join('') +
+    (r ? `<li>Arriendo mensual: <b class="val-text">${esc(r.arriendo)}</b></li>${r.rentabilidad ? `<li>Rentabilidad bruta anual: <b class="val-text">${esc(r.rentabilidad)}</b></li>` : ''}<li class="text-xs sub-text">${esc(r.nota)}.</li>` : '')
   document.getElementById('cot-avisos').innerHTML = cot.avisos.map(a => `<li>⚠ ${esc(a)}</li>`).join('')
   const tiene = Number(m.estacionamiento_uf) > 0, caja = document.getElementById('cot-estac-caja'), chk = document.getElementById('cot-estac')
   caja.classList.toggle('hidden', !tiene)
@@ -3974,7 +3978,10 @@ async function mostrarPreviewEval() {
             <span class="text-slate-500">Subsidio</span><span class="text-slate-700">${fmtUF(cl.monto_subsidio)}</span>
             <span class="text-slate-500">Ahorro cliente</span><span class="text-slate-700">${fmtUF(cl.ahorro_uf)}</span>
             <span class="font-semibold text-slate-700">Monto crédito</span><span class="font-semibold text-violet-700">${fmtUF(cl.monto_credito)}</span>
+            ${data.renta ? `<span class="text-slate-500">Arriendo mensual</span><span class="text-slate-700">${esc(data.renta.arriendo)}</span>
+            ${data.renta.rentabilidad ? `<span class="text-slate-500">Rentabilidad bruta anual</span><span class="text-slate-700">${esc(data.renta.rentabilidad)}</span>` : ''}` : ''}
           </div>
+          ${data.renta ? `<p class="text-[11px] text-slate-500 mt-1">${esc(data.renta.nota)}.</p>` : ''}
         </div>
         ${data.codeudor ? `<div class="${_sec}">
           <p ${_lbl}>Codeudor</p>

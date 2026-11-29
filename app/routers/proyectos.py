@@ -10,6 +10,7 @@ from app.clients.supabase_storage import StorageError, subir_imagen_proyecto
 from app.core.cache_proyectos import _cache_proyectos
 from app.core.errors import respuesta_error
 from app.core.permisos import _solo_admin
+from app.services import renta
 from app.services.proyectos import _PROYECTO_SELECT_PANEL, _aplicar_campos_proyecto
 from fastapi import APIRouter, File, Request, Response, UploadFile
 from typing import Any, Dict, List
@@ -62,8 +63,9 @@ async def api_listar_proyectos(request: Request):
             if not de_empresa:
                 return []
             params["inmobiliaria_id"] = f"in.({','.join(str(i['id']) for i in de_empresa)})"
-    rows = await _supabase_request("GET", "/Proyecto", params=params)
-    return rows or []
+    rows = await _supabase_request("GET", "/Proyecto", params=params) or []
+    arriendos = await renta.de_la_lista(p.get("id") for p in rows)           # solo los semi-nuevos arrendados traen la clave
+    return [{**p, "renta": arriendos[p["id"]]} if p.get("id") in arriendos else p for p in rows]
 
 
 @router.post("/api/proyectos")

@@ -18,6 +18,7 @@ from xml.sax.saxutils import escape as _xml
 from app.clients.supabase import _supabase_request
 from app.core.errors import AppError
 from app.services import ficha_proyecto as fp
+from app.services import renta
 from app.services import seminuevos as sn
 
 _MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
@@ -88,7 +89,8 @@ async def cargar(cliente_id: int) -> Dict[str, Any]:
     if cliente.get("etapa_tipologia_id"):
         ef = await _supabase_request("GET", "/EtapaTipologia", params={"id": f"eq.{cliente['etapa_tipologia_id']}", "select": "Tipologia(*),Etapa(*)", "limit": "1"}) or []
         et = ef[0] if ef else None
-    return {"cliente": cliente, "proyecto": proyecto, "et": et}
+    precio = ((et or {}).get("Tipologia") or {}).get("valor_uf")
+    return {"cliente": cliente, "proyecto": proyecto, "et": et, "renta": await renta.del_proyecto(cliente.get("proyecto_id"), proyecto, fp._a_numero(precio))}
 
 
 def _positivo(v: Any) -> Optional[float]:
@@ -151,6 +153,7 @@ def armar(datos: Dict[str, Any], usuario: Optional[Dict[str, Any]], uf: Optional
         "ejecutivo": {"nombre": _limpio(usuario.get("nombre")) or None, "correo": _limpio(usuario.get("email_alias") or usuario.get("correo"), 120) or None,
                       "celular": _limpio(usuario.get("celular"), 30) or None},
         "avisos": avisos,
+        "renta": datos.get("renta"),
     }
 
 
@@ -280,11 +283,13 @@ def generar_pdf(cot: Dict[str, Any]) -> bytes:
     from reportlab.lib.units import mm
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+    arriendo = cot.get("renta")                       # las cotizaciones guardadas antes de este cambio no traen la clave
+    relleno, antes_seccion = (3, 7) if arriendo else (5, 12)      # con el arriendo se aprietan un poco los espacios para seguir en una hoja
     azul, gris, tenue = colors.HexColor("#1e3a5f"), colors.HexColor("#5b6472"), colors.HexColor("#e8f0fe")
     base = ParagraphStyle("base", fontName="Helvetica", fontSize=10, leading=13, textColor=colors.HexColor("#222222"))
     chico = ParagraphStyle("chico", parent=base, fontSize=8, leading=10.5, textColor=gris, leftIndent=4)
     titulo = ParagraphStyle("titulo", parent=base, fontName="Helvetica-Bold", fontSize=20, leading=24, textColor=azul)
-    seccion = ParagraphStyle("seccion", parent=base, fontName="Helvetica-Bold", fontSize=11, leading=14, textColor=azul, spaceBefore=12, spaceAfter=4, leftIndent=4)
+    seccion = ParagraphStyle("seccion", parent=base, fontName="Helvetica-Bold", fontSize=11, leading=14, textColor=azul, spaceBefore=antes_seccion, spaceAfter=4, leftIndent=4)
     derecha = ParagraphStyle("derecha", parent=base, alignment=TA_RIGHT)
     negrita = ParagraphStyle("negrita", parent=base, fontName="Helvetica-Bold")
 
@@ -294,7 +299,7 @@ def generar_pdf(cot: Dict[str, Any]) -> bytes:
     def tabla(filas: List[List[Any]], anchos: List[float], extra: Optional[list] = None) -> Table:
         t = Table(filas, colWidths=anchos)
         t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LINEBELOW", (0, 0), (-1, -1), 0.4, colors.HexColor("#d9dfe8")),
-                               ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5), ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4)] + (extra or [])))
+                               ("TOPPADDING", (0, 0), (-1, -1), relleno), ("BOTTOMPADDING", (0, 0), (-1, -1), relleno), ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4)] + (extra or [])))
         return t
 
     c, p, e, m = cot["cliente"], cot["proyecto"], cot["ejecutivo"], cot["montos"]
@@ -321,7 +326,12 @@ def generar_pdf(cot: Dict[str, Any]) -> bytes:
     for r, v in (("Inmobiliaria", p.get("inmobiliaria")), ("Ubicación", p.get("ubicacion")), ("Tipología", _linea_vivienda(cot)), ("Entrega", _entrega_corta(p.get("entrega"))), ("Condición", p.get("condicion"))):
         if v:
             datos_viv.append([P(r, chico), P(v)])
+    if arriendo:                                      # va dentro de «Vivienda» (una fila y su aclaración)
+        rentabilidad = f" · rentabilidad bruta anual {arriendo['rentabilidad']}" if arriendo.get("rentabilidad") else ""
+        datos_viv.append([P("Arriendo actual", chico), P(f"{arriendo['arriendo']} al mes{rentabilidad}")])
     historia.append(tabla(datos_viv, [ancho * 0.25, ancho * 0.75]))
+    if arriendo:
+        historia.append(P(arriendo["nota"] + ".", chico))
 
     historia.append(P("Resumen financiero", seccion))
     filas_fin, estilos = [], []

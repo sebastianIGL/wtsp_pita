@@ -13,6 +13,7 @@ from app.clients.supabase_storage import _descargar_documento_storage
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.services import codeudor as cod
+from app.services import renta as servicio_renta
 from app.services import seminuevos as sn
 from app.services.documentos_prospecto import leer_documentos
 
@@ -130,6 +131,19 @@ async def _enviar_email_evaluacion(
 
     def _fmt_uf(v):
         return f"UF {float(v):,.2f}".replace(",", ".") if v is not None else "No registrado"
+
+    filas_renta = nota_renta = ""
+    arriendo = await servicio_renta.del_proyecto(proyecto_id_raw, proyecto_fila, valor_uf)
+    if arriendo:
+        for rotulo, dato in (("Arriendo mensual", arriendo["arriendo"]), ("Rentabilidad bruta anual", arriendo["rentabilidad"])):
+            if dato:
+                filas_renta += f"""
+        <tr>
+          <td style="padding:8px 12px;font-weight:bold;color:#555;">{rotulo}</td>
+          <td style="padding:8px 12px;">{_esc(dato)}</td>
+        </tr>"""
+        nota_renta = f"""
+      <p style="font-size:12px;color:#777;margin:6px 0 0;">{_esc(arriendo["nota"])}.</p>"""
 
     prospectos = await _supabase_request("GET", "/Prospecto",
         params={"cliente_id": f"eq.{cliente_id}", "select": "id", "limit": "1"})
@@ -260,8 +274,8 @@ async def _enviar_email_evaluacion(
         <tr style="background:#e8f0fe;border-top:1px solid #c7d7f7;">
           <td style="padding:10px 12px;font-weight:bold;color:#1e3a5f;">Monto crédito solicitado</td>
           <td style="padding:10px 12px;font-weight:bold;color:#1e3a5f;">{_fmt_uf(monto_credito)}</td>
-        </tr>
-      </table>{bloque_codeudor}{bloque_nota}
+        </tr>{filas_renta}
+      </table>{nota_renta}{bloque_codeudor}{bloque_nota}
       <h3 style="color:#1e3a5f;margin-top:24px;">Documentos adjuntos ({len(docs)})</h3>
       <p style="font-size:13px;color:#444;margin:4px 0 0;">{_esc(resumen_docs)}</p>
     </div>

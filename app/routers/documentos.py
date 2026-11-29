@@ -25,6 +25,7 @@ from app.services.documentos_prospecto import descartar_documento, falta_columna
 from app.services.evaluacion_email import CONDICION_LABEL, _enviar_email_evaluacion
 from app.services import codeudor as cod
 from app.services import evaluacion_programada as ep
+from app.services import renta
 from app.services import seminuevos as sn
 from app.services import recordatorios
 from app.services.prospectos import actualizar_datos_prospecto, upsert_prospecto
@@ -513,6 +514,7 @@ async def api_preview_evaluacion(cliente_id: int, request: Request):
             "ahorro_uf":     ahorro_f,
             "monto_credito": monto_credito,
         },
+        "renta": await renta.del_proyecto(c.get("proyecto_id"), proyecto_fila, valor_uf),
         "codeudor": cod.para_mostrar(await cod.leer(cliente_id)),
         "documentos": docs_resumen,
         "total_docs": len(docs),

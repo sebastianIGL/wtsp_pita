@@ -11,8 +11,10 @@ import json
 import logging
 import os
 import re
+import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import quote
 
 import httpx
 
@@ -21,6 +23,7 @@ from app.clients.supabase import _supabase_request
 from app.core.config import MAX_BAJAS_PCT_DEFECTO, get_settings, leer_max_bajas_pct
 from app.core.http import http_client
 from app.core.utilidades import _safe_httpx_error
+from app.services import renta
 from app.services import seminuevos as sn
 
 logger = logging.getLogger("wtsp_pita")
@@ -33,6 +36,10 @@ MAX_PAGINAS = 50                         # tope de seguridad contra un pageCount
 MAX_REINTENTOS = 3                       # por página: 429, 5xx, tiempo agotado o error de conexión
 ESPERA_MAX_429_S = 60.0                  # lo máximo que se obedece de Retry-After
 ESPERA_429_SIN_CABECERA_S = 5.0
+
+PAUSA_DETALLE_S = 1.5                    # entre un detalle y el siguiente (arriendos)
+MARGEN_LIMITE = 5                        # con tan pocas solicitudes disponibles se espera a que se reinicie el límite
+MAX_FALLOS_SEGUIDOS = 3                  # el detalle no responde: se deja para la próxima corrida
 
 BUYDEPA_INMOBILIARIA_ID = 13
 UF_UMBRAL_CLP = 1_000_000
@@ -356,6 +363,68 @@ def _motivo_seguro(e: Exception) -> str:
     return texto
 
 
+def _entero_cabecera(r: httpx.Response, nombre: str) -> Optional[int]:
+    try:
+        return int(float((r.headers.get(nombre) or "").strip()))
+    except (ValueError, OverflowError):
+        return None
+
+
+async def _pedir_detalle(client: Any, slug: str) -> httpx.Response:
+    """El detalle de un departamento. Ante un 429 espera ``Retry-After`` y reintenta una sola vez."""
+    url = f"{_url_departamentos()}/{quote(slug, safe='')}"
+    r = await client.get(url, headers=_cabeceras())
+    if r.status_code == 429:
+        await _esperar(_espera_retry_after(r))
+        r = await client.get(url, headers=_cabeceras())
+    return r
+
+
+async def _actualizar_rentas() -> Optional[Dict[str, str]]:
+    """Segunda fase: el arriendo (bloque ``investment`` del detalle) de los activos arrendados que no lo tienen o lo consultaron hace más de 7 días. Es un extra: no crea errores,
+    no da de baja nada y lo que falle queda para la próxima corrida. Devuelve el aviso para el log, o ``None`` si no quedó nada pendiente. Los mensajes nunca llevan el ``slug``."""
+    ahora = datetime.now(timezone.utc)
+    filas = await _supabase_request("GET", "/Proyecto", params={
+        "inmobiliaria_id": f"eq.{BUYDEPA_INMOBILIARIA_ID}", "activo": "eq.true", "select": "id,datos_externos,datos_internos"}) or []
+    pendientes = [p for p in filas if sn.arrendado(p) and (p.get("datos_internos") or {}).get("slug") and renta.vencida(p, ahora)]
+    if not pendientes:
+        return None
+    hechos = seguidos = 0
+    async with http_client(30) as client:
+        for i, p in enumerate(pendientes):
+            if i:
+                await _esperar(PAUSA_DETALLE_S)
+            try:
+                r = await _pedir_detalle(client, str(p["datos_internos"]["slug"]))
+                if r.status_code == 429:
+                    break
+                r.raise_for_status()
+                investment = r.json().get("investment")
+                if not isinstance(investment, dict):
+                    raise ValueError("sin bloque investment")
+                await _supabase_request("PATCH", "/Proyecto", params={"id": f"eq.{p['id']}"},
+                                        json={"datos_internos": {**p["datos_internos"], "renta": renta.desde_investment(investment, ahora)}}, extra_headers={"Prefer": "return=minimal"})
+                hechos += 1
+                seguidos = 0
+            except Exception as e:
+                logger.warning("Buydepa | no se pudo actualizar el arriendo de un departamento (%s)", type(e).__name__)
+                seguidos += 1
+                if seguidos >= MAX_FALLOS_SEGUIDOS:
+                    break
+                continue
+            quedan, reinicio = _entero_cabecera(r, "X-RateLimit-Remaining"), _entero_cabecera(r, "X-RateLimit-Reset")
+            if quedan is not None and quedan <= MARGEN_LIMITE and i + 1 < len(pendientes):
+                # ``Reset`` llega como hora Unix; si fuera una cantidad de segundos, un número chico, también sirve
+                espera = ESPERA_429_SIN_CABECERA_S if reinicio is None else reinicio - time.time() if reinicio > 1_000_000_000 else reinicio
+                if espera > ESPERA_MAX_429_S:
+                    break
+                await _esperar(max(1.0, espera))
+    sin_hacer = len(pendientes) - hechos
+    if not sin_hacer:
+        return None
+    return {"direccion": "Arriendos", "motivo": f"{hechos} de {len(pendientes)} consultados; los otros {sin_hacer} se intentan en la próxima corrida"}
+
+
 async def _revertir_proyecto_huerfano(proyecto_id: Any) -> None:
     """Borra Proyecto/Etapa/Tipologia/EtapaTipologia creados a medias por un ítem que falló."""
     try:
@@ -636,6 +705,13 @@ async def _sincronizar_buydepa(usuario_id: Optional[str], origen: str):
     estado_log = "ok" if not errores and not avisos and integra else "parcial"
     if not integra and not avisos:
         avisos.append({"motivo": f"Descarga incompleta ({motivo_descarga})"})
+    try:                                    # segunda fase, con la principal ya guardada: un fallo aquí solo deja un aviso y no cambia el estado de la corrida
+        aviso_renta = await _actualizar_rentas()
+    except Exception as e:
+        logger.warning("Buydepa | no se pudieron actualizar los arriendos (%s)", type(e).__name__)
+        aviso_renta = {"direccion": "Arriendos", "motivo": "No se pudieron actualizar; se intenta en la próxima corrida"}
+    if aviso_renta:
+        avisos.append(aviso_renta)
     await _registrar_log_scraping("buydepa", usuario_id, creados, actualizados, desactivados, len(errores), errores + avisos + [marca_origen], estado_log)
     yield f"data: {json.dumps({'t':'done','creados':creados,'actualizados':actualizados,'desactivados':desactivados,'errores':len(errores),'detalle_errores':errores + avisos})}\n\n"
 

@@ -23,6 +23,7 @@ from app.services.bot.contexto import _construir_mind, _resumir_proyecto
 from app.services.bot.prompts import PASOS_CONFIG
 from app.services.bot.respuesta import _interpretar_respuesta
 from app.services.documentos import _CAMPOS_CALIFICACION, _lista_documentos_requeridos_texto, resumen_documentos
+from app.services import renta
 from app.services import seminuevos as sn
 
 logger = logging.getLogger("wtsp_pita")
@@ -179,6 +180,13 @@ async def generar_respuesta_ia(
 
     _reserva_str = (f"{proyecto_reserva_uf} UF / ${proyecto_reserva_clp:,.0f}"
                     if proyecto_reserva_clp else proyecto_reserva_uf or "consultar")
+    linea_renta = ""
+    if _es_semi_nueva:
+        _precios_arriendo = [t.get("valor_uf") for t in proyecto_tipologias if t.get("valor_uf")]
+        _arriendo = await renta.del_proyecto(p.get("id"), p, min(_precios_arriendo) if _precios_arriendo else None)
+        if _arriendo:
+            linea_renta = (f"Arriendo actual: {renta.texto(_arriendo)} Si preguntan por el arriendo o la rentabilidad, da exactamente estas cifras con esa aclaración; "
+                           f"NO prometas que se mantendrán ni calcules rentabilidad neta o plusvalía.\n")
     datos_proyecto_texto = (
         f"Nombre: {proyecto_nombre}\n"
         f"Ubicación: {proyecto_ubicacion}\n"
@@ -251,7 +259,7 @@ Fecha entrega:       {proyecto_fecha_entrega}
 Subsidios:           {subsidios_texto}
 {_rotulo_ahorro + ':':<21}{proyecto_ahorro_minimo} UF
 Cómo se paga el ahorro: {condicion_pago_ahorro}
-Estacionamiento:     {estac_texto}
+{linea_renta}Estacionamiento:     {estac_texto}
 Sala piloto:         {'Sí' if proyecto_tiene_piloto else 'No disponible'}
 Valor reserva:       {f'{proyecto_reserva_uf} UF / ${proyecto_reserva_clp:,.0f}' if proyecto_reserva_clp else proyecto_reserva_uf or 'consultar'}
 Tipologías:          {json.dumps(proyecto_tipologias, ensure_ascii=False)}
