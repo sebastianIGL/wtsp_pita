@@ -28,12 +28,48 @@
   .ficha-desde strong { display: block; font-size: 2rem; font-weight: 800; color: var(--blue); letter-spacing: -0.02em; line-height: 1.2; }
   .ficha-acciones { display: flex; flex-wrap: wrap; gap: 0.75rem; }
   .ficha-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1.1rem; }
-  .ficha-tip { padding: 1.25rem; display: flex; flex-direction: column; gap: 0.5rem; }
-  .ficha-tip h3 { font-size: 1.05rem; font-weight: 700; }
-  .ficha-tip .badge { white-space: nowrap; flex-shrink: 0; }
-  .ficha-tip-datos { color: var(--text-muted); font-size: 0.9rem; }
-  .ficha-tip-precio { font-size: 1.3rem; font-weight: 800; color: var(--blue); }
-  .ficha-tip-entrega { font-size: 0.82rem; color: var(--text-subtle); }
+  .ficha-unidades { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; }
+  .ficha-unidades.dos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ficha-unidades.muchas { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+  .ficha-unidad { padding: 1.4rem; display: flex; flex-direction: column; gap: 1.1rem; }
+  .ficha-unidad-arriba { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 0.75rem; }
+  .ficha-unidad h3 { font-size: 1.05rem; font-weight: 700; }
+  .ficha-unidad-precio { font-size: 2rem; font-weight: 800; color: var(--blue); letter-spacing: -0.02em; line-height: 1.2; }
+  .ficha-unidad-precio small { font-size: 0.8rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-subtle); margin-right: 0.35rem; }
+  .ficha-marcas { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+  .ficha-marcas .badge { white-space: nowrap; }
+  .ficha-iconos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.9rem 1rem; list-style: none; padding: 1.1rem 0 0; border-top: 1px solid var(--border); }
+  .ficha-iconos li { display: flex; align-items: center; gap: 0.6rem; }
+  .ficha-iconos svg { width: 24px; height: 24px; flex-shrink: 0; color: var(--blue); }
+  .ficha-iconos strong { display: block; font-size: 1.02rem; color: var(--ink); line-height: 1.2; }
+  .ficha-iconos span { display: block; font-size: 0.8rem; color: var(--text-subtle); }
+  .ficha-tip-entrega { font-size: 0.85rem; color: var(--text-subtle); }
+  .ficha-carrusel-botones { display: none; }
+  .ficha-dos { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 2.5rem; align-items: start; }
+  .ficha-dos.sola { grid-template-columns: minmax(0, 1fr); }
+  .ficha-texto p { color: var(--text-muted); line-height: 1.7; margin-bottom: 0.8rem; }
+  .ficha-carac { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); column-gap: 2.5rem; }
+  .ficha-carac div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.7rem 0; border-bottom: 1px solid var(--border); }
+  .ficha-carac dt { color: var(--text-muted); }
+  .ficha-carac dd { font-weight: 700; color: var(--ink); text-align: right; }
+  .ficha-comod { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.7rem 1.5rem; list-style: none; padding: 0; }
+  .ficha-comod li { display: flex; align-items: center; gap: 0.55rem; color: var(--ink); }
+  .ficha-comod svg { width: 18px; height: 18px; flex-shrink: 0; color: var(--blue); }
+  .sim { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.1rem; align-items: start; margin-top: 1rem; }
+  .sim-caja { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: 1.25rem; }
+  .sim-controles { display: flex; flex-direction: column; gap: 1.1rem; }
+  .sim-controles label { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.4rem; font-weight: 600; font-size: 0.92rem; color: var(--ink); }
+  .sim-controles output { font-weight: 800; color: var(--blue); }
+  .sim-controles input[type=range] { width: 100%; accent-color: var(--blue); }
+  .sim-controles select, .sim-controles input[type=number] { border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.45rem 0.7rem; font: inherit; background: var(--surface); color: var(--ink); width: 8rem; margin-left: auto; }
+  .sim-fila { display: flex; justify-content: space-between; gap: 1rem; padding: 0.65rem 0; border-bottom: 1px solid var(--border); }
+  .sim-fila span { color: var(--text-muted); font-size: 0.92rem; }
+  .sim-fila strong { text-align: right; color: var(--ink); }
+  .sim-fila small { display: block; font-weight: 500; font-size: 0.8rem; color: var(--text-subtle); }
+  .sim-total { margin-top: 0.9rem; border-radius: var(--radius); background: #0f2252; color: #fff; padding: 1.1rem 1.25rem; }
+  .sim-total span { display: block; font-size: 0.85rem; color: #cfdcff; }
+  .sim-total strong { display: block; font-size: 1.8rem; font-weight: 800; line-height: 1.25; }
+  .sim-total small { display: block; font-size: 0.82rem; color: #cfdcff; }
   .ficha-pago { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1rem; }
   .ficha-pago div { padding: 1rem 1.25rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
   .ficha-pago dt { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-subtle); }
@@ -50,8 +86,17 @@
   .ficha-nota { font-size: 0.82rem; color: var(--text-subtle); max-width: 760px; line-height: 1.6; }
   .ficha-barra { display: none; }
   @media (max-width: 860px) {
+    .ficha-dos, .sim { grid-template-columns: minmax(0, 1fr); }
+    .ficha-carac { grid-template-columns: minmax(0, 1fr); }
     .ficha-cabecera { grid-template-columns: 1fr; gap: 1.5rem; }
     .ficha-galeria { grid-template-rows: 240px; grid-auto-rows: 72px; }
+  }
+  @media (max-width: 700px) {
+    .ficha-unidades.dos, .ficha-unidades.muchas { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+    .ficha-unidades.dos .ficha-unidad, .ficha-unidades.muchas .ficha-unidad { flex: 0 0 100%; scroll-snap-align: start; }
+    .ficha-carrusel-botones { display: flex; justify-content: center; align-items: center; gap: 1.25rem; margin-top: 0.9rem; font-weight: 600; color: var(--text-muted); }
+    .ficha-carrusel-botones button { width: 2.5rem; height: 2.5rem; border-radius: 9999px; border: 1px solid var(--border); background: var(--surface); font-size: 1.2rem; color: var(--blue); cursor: pointer; }
+    .ficha-iconos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 640px) {
     .ficha-acciones .btn { flex: 1 1 100%; }
@@ -120,57 +165,143 @@
     </div>
   </section>
 
+  {% macro icono(nombre) -%}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    {%- if nombre == "cama" %}<path d="M3 19V6M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-7v6M7 12.5a1.8 1.8 0 1 0 0-.1"/>
+    {%- elif nombre == "bano" %}<path d="M3 12h18v2a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM6 12V6a2 2 0 0 1 4 0M7 19l-1 2M17 19l1 2"/>
+    {%- elif nombre == "bodega" %}<path d="M5 9h14v11H5zM3 4h18v5H3zM10 13h4"/>
+    {%- elif nombre == "auto" %}<path d="M3 17v-4l2.2-5.2A2 2 0 0 1 7 6.5h10a2 2 0 0 1 1.8 1.3L21 13v4zM6 17v2M18 17v2M3 13h18M7 15h.1M17 15h.1"/>
+    {%- elif nombre == "area" %}<path d="M4 4h16v16H4zM4 9h5V4"/>
+    {%- elif nombre == "piso" %}<path d="M6 21V4h12v17M3 21h18M10 8h.1M14 8h.1M10 12h.1M14 12h.1M10.5 21v-4h3v4"/>
+    {%- else %}<path d="M5 13l4 4L19 7"/>{% endif -%}
+  </svg>
+  {%- endmacro %}
+
   <section class="section-sm" id="tipologias" style="background:var(--bg2)">
     <div class="container">
-      <h2 class="section-h">Tipologías disponibles</h2>
+      <h2 class="section-h">{% if ficha.nuevo or ficha.tipologias | length > 1 %}Tipologías disponibles{% else %}El departamento{% endif %}</h2>
       {% if ficha.tipologias %}
-        <div class="ficha-grid">
+        <div class="ficha-unidades{% if ficha.tipologias | length == 2 %} dos{% elif ficha.tipologias | length > 2 %} muchas{% endif %}" id="unidades">
           {% for t in ficha.tipologias %}
-          <article class="card ficha-tip">
-            <div style="display:flex;justify-content:space-between;gap:0.75rem;align-items:flex-start">
-              <h3>{{ t.nombre }}</h3>
-              <span class="badge {{ 'badge-media' if t.ultimas else 'badge-alta' }}">{{ t.disponibilidad }}</span>
+          <article class="card ficha-unidad">
+            <div class="ficha-unidad-arriba">
+              <div>
+                <h3>{{ t.nombre }}</h3>
+                {% if t.valor %}<p class="ficha-unidad-precio">{% if ficha.nuevo %}<small>Desde</small>{% endif %}{{ t.valor }}</p>{% endif %}
+              </div>
+              <div class="ficha-marcas">
+                {% if not ficha.nuevo %}<span class="badge badge-navy">Semi-nueva</span><span class="badge badge-alta">Disponible</span>
+                {% else %}<span class="badge {{ 'badge-media' if t.ultimas else 'badge-alta' }}">{{ t.disponibilidad }}</span>{% endif %}
+              </div>
             </div>
-            <p class="ficha-tip-datos">
-              {%- set datos = [] -%}
-              {%- if t.estudio %}{% set _ = datos.append("Estudio") %}{% endif -%}
-              {%- if t.dormitorios is not none %}{% set _ = datos.append(t.dormitorios ~ (" dormitorio" if t.dormitorios == 1 else " dormitorios")) %}{% endif -%}
-              {%- if t.banos is not none %}{% set _ = datos.append(t.banos ~ (" baño" if t.banos == 1 else " baños")) %}{% endif -%}
-              {%- if t.m2 %}{% set _ = datos.append(t.m2) %}{% endif -%}
-              {%- for x in t.extras %}{% set _ = datos.append(x) %}{% endfor -%}
-              {{ datos | join(" · ") if datos else ("Consulta los detalles" if ficha.nuevo else "") }}
-            </p>
-            {% if t.valor %}<p class="ficha-tip-precio"><span style="font-size:0.8rem;font-weight:600;color:var(--text-subtle);letter-spacing:0.05em;text-transform:uppercase">Desde </span>{{ t.valor }}</p>{% endif %}
+            {% if t.datos %}
+            <ul class="ficha-iconos">
+              {% for d in t.datos %}<li>{{ icono(d.icono) }}<div><strong>{{ d.valor }}</strong><span>{{ d.rotulo }}</span></div></li>{% endfor %}
+            </ul>
+            {% endif %}
             {% if t.entregas %}<p class="ficha-tip-entrega">{{ t.entregas | join(" · ") }}</p>{% endif %}
           </article>
           {% endfor %}
         </div>
+        {% if ficha.tipologias | length > 1 %}
+        <div class="ficha-carrusel-botones" id="unidades-botones">
+          <button type="button" data-paso="-1" aria-label="Tipología anterior">‹</button>
+          <span id="unidades-cuenta" aria-live="polite">1 de {{ ficha.tipologias | length }}</span>
+          <button type="button" data-paso="1" aria-label="Tipología siguiente">›</button>
+        </div>
+        {% endif %}
       {% else %}
         <p class="section-lead">Hoy no tenemos tipologías con unidades confirmadas en este proyecto. Evalúa tu caso y un ejecutivo te cuenta la disponibilidad actual.</p>
       {% endif %}
     </div>
   </section>
 
-  {% if ficha.pago or ficha.pie %}
-  <section class="section-sm" id="como-se-paga">
-    <div class="container">
-      <h2 class="section-h">{% if ficha.pie %}¿Cuánto necesitas para el pie?{% else %}Condiciones de compra{% endif %}</h2>
-      {% if ficha.pie %}
-      <div class="ficha-pie">
-        <p class="ficha-pie-total"><span>Pie total ({{ ficha.pie.total_pct }})</span><strong>{{ ficha.pie.total }}</strong></p>
-        <div class="ficha-pie-partes">
-          <div class="ficha-pie-parte"><span>Al contado ({{ ficha.pie.contado_pct }})</span><strong>{{ ficha.pie.contado }}</strong><small>Se paga de una vez</small></div>
-          <div class="ficha-pie-parte"><span>Financiado ({{ ficha.pie.financiado_pct }})</span><strong>{{ ficha.pie.financiado }}</strong><small>{% if ficha.pie.cuotas %}Hasta en {{ ficha.pie.cuotas }} cuotas{% else %}Forma de pago por confirmar{% endif %}</small></div>
-        </div>
-        <p class="ficha-nota">{{ ficha.pie.nota }}</p>
+  {% set hay_pago = ficha.pago or ficha.pie %}
+  {% if ficha.texto_largo or hay_pago %}
+  <section class="section-sm">
+    <div class="container ficha-dos{% if not (ficha.texto_largo and hay_pago) %} sola{% endif %}">
+      {% if ficha.texto_largo %}
+      <div class="ficha-texto" id="descripcion">
+        <h2 class="section-h">Descripción</h2>
+        {% for parrafo in ficha.texto_largo %}<p>{{ parrafo }}</p>{% endfor %}
+        <p class="ficha-nota">Descripción informada por Buydepa.</p>
       </div>
       {% endif %}
-      {% if ficha.pago %}
-      <dl class="ficha-pago">
-        {% for etiqueta, valor in ficha.pago %}<div><dt>{{ etiqueta }}</dt><dd>{{ valor }}</dd></div>{% endfor %}
-      </dl>
+      {% if hay_pago %}
+      <div id="como-se-paga">
+        <h2 class="section-h">{% if ficha.pie %}¿Cuánto necesitas para el pie?{% else %}Condiciones de compra{% endif %}</h2>
+        {% if ficha.pie %}
+        <div class="ficha-pie">
+          <p class="ficha-pie-total"><span>Pie total ({{ ficha.pie.total_pct }})</span><strong>{{ ficha.pie.total }}</strong></p>
+          <div class="ficha-pie-partes">
+            <div class="ficha-pie-parte"><span>Al contado ({{ ficha.pie.contado_pct }})</span><strong>{{ ficha.pie.contado }}</strong><small>Se paga de una vez</small></div>
+            <div class="ficha-pie-parte"><span>Financiado ({{ ficha.pie.financiado_pct }})</span><strong>{{ ficha.pie.financiado }}</strong><small>{% if ficha.pie.cuotas %}Hasta en {{ ficha.pie.cuotas }} cuotas{% else %}Forma de pago por confirmar{% endif %}</small></div>
+          </div>
+          <p class="ficha-nota">{{ ficha.pie.nota }}</p>
+        </div>
+        {% endif %}
+        {% if ficha.pago %}
+        <dl class="ficha-pago">
+          {% for etiqueta, valor in ficha.pago %}<div><dt>{{ etiqueta }}</dt><dd>{{ valor }}</dd></div>{% endfor %}
+        </dl>
+        {% endif %}
+        <p style="margin-top:1.1rem"><a href="/calculadora?proyecto={{ ficha.slug }}" class="btn btn-outline">Calcula cuánto te falta ahorrar</a></p>
+      </div>
       {% endif %}
-      <p style="margin-top:1.1rem"><a href="/calculadora?proyecto={{ ficha.slug }}" class="btn btn-outline">Calcula cuánto te falta ahorrar</a></p>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if ficha.caracteristicas or ficha.comodidades %}
+  <section class="section-sm" id="caracteristicas" style="background:var(--bg2)">
+    <div class="container">
+      <h2 class="section-h">Características</h2>
+      {% if ficha.caracteristicas %}
+      <dl class="ficha-carac">{% for etiqueta, valor in ficha.caracteristicas %}<div><dt>{{ etiqueta }}</dt><dd>{{ valor }}</dd></div>{% endfor %}</dl>
+      {% endif %}
+      {% if ficha.comodidades %}
+      <h3 style="font-weight:700;margin:1.5rem 0 0.9rem">Comodidades</h3>
+      <ul class="ficha-comod">{% for c in ficha.comodidades %}<li>{{ icono("check") }}{{ c }}</li>{% endfor %}</ul>
+      {% endif %}
+      <p class="ficha-nota" style="margin-top:1.1rem">Información de Buydepa, referencial y sujeta a confirmación.</p>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if ficha.simulador %}
+  {% set s = ficha.simulador %}
+  <section class="section-sm" id="simulador">
+    <div class="container">
+      <h2 class="section-h">Simula tu pago mensual</h2>
+      <p class="ficha-nota">Departamento de {{ ficha.desde }}. Cambia el crédito, el pie y el plazo para ver cuánto pagarías cada mes.</p>
+      <div class="sim">
+        <form class="sim-caja sim-controles" onsubmit="return false">
+          <label for="sim-credito">Crédito del banco <output id="sim-credito-v">80 %</output>
+            <input type="range" id="sim-credito" min="70" max="90" step="5" value="80" /></label>
+          {% if s.cuotas %}
+          <label for="sim-financiado">Parte del pie financiada con Buydepa <output id="sim-financiado-v"></output>
+            <input type="range" id="sim-financiado" min="0" max="{{ s.financiado_max }}" step="any" value="{{ s.financiado_max }}" /></label>
+          <label for="sim-cuotas">Cuotas del pie financiado
+            <select id="sim-cuotas">{% for n in s.opciones %}<option value="{{ n }}"{% if loop.last %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+          {% endif %}
+          <label for="sim-plazo">Plazo del crédito
+            <select id="sim-plazo">{% for a in (20, 25, 30) %}<option value="{{ a }}"{% if a == s.plazo %} selected{% endif %}>{{ a }} años</option>{% endfor %}</select></label>
+          <label for="sim-tasa">Tasa anual del banco (%)
+            <input type="number" id="sim-tasa" min="0" max="30" step="0.1" value="{{ s.tea }}" inputmode="decimal" /></label>
+        </form>
+        <div class="sim-caja" aria-live="polite">
+          <div class="sim-fila"><span>Pie al contado (<b id="r-contado-pct"></b>)</span><strong id="r-contado"></strong></div>
+          {% if s.cuotas %}<div class="sim-fila"><span>Cuota del pie financiado</span><strong id="r-cuota"></strong></div>{% endif %}
+          <div class="sim-fila"><span>Crédito del banco</span><strong id="r-credito"></strong></div>
+          <div class="sim-fila"><span>Dividendo mensual</span><strong id="r-dividendo"></strong></div>
+          <div class="sim-total"><span>Pagarías cada mes</span><strong id="r-total"></strong><small id="r-total-clp"></small><small id="r-despues"></small></div>
+          <div class="sim-fila"><span>Sueldo líquido de referencia<small>Para que ese pago no pase del 25 % de lo que ganas</small></span><strong id="r-sueldo"></strong></div>
+        </div>
+      </div>
+      <p class="ficha-nota" style="margin-top:1rem">Simulación referencial: no es una oferta de crédito. La tasa, el monto y la aprobación los define el banco; el dividendo no incluye seguros ni gastos de la operación.
+        {% if s.cuotas %}Condiciones del pie financiado según Buydepa, sujetas a confirmación{% if s.sin_interes %}: anuncia cuotas sin interés, que pueden exigir aval o codeudor, y puede cobrar gastos operacionales que aquí no se incluyen{% else %}; la cuota se muestra sin interés ni gastos y puede ser mayor{% endif %}.
+        {% else %}La forma de pago de la parte financiada del pie está por confirmar: la simulación considera todo el pie al contado.{% endif %}</p>
+      <p style="margin-top:1.1rem"><a href="/#registro" class="btn btn-red">Evaluar mi caso</a></p>
     </div>
   </section>
   {% endif %}
@@ -179,9 +310,9 @@
   <section class="section-sm" id="ubicacion">
     <div class="container">
       <h2 class="section-h">Ubicación</h2>
-      <iframe class="ficha-mapa" src="{{ ficha.mapa.marco }}" title="Mapa de {{ ficha.nombre }}" loading="lazy"></iframe>
+      <iframe class="ficha-mapa" src="{{ ficha.mapa.marco }}" title="Mapa de {{ ficha.nombre }}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>
       <p style="margin-top:1.1rem"><a href="{{ ficha.mapa.enlace }}" class="btn btn-outline" target="_blank" rel="noopener noreferrer">Abrir en Google Maps</a></p>
-      <p class="ficha-nota" style="margin-top:0.75rem">Ubicación referencial. Mapa de © colaboradores de OpenStreetMap.</p>
+      <p class="ficha-nota" style="margin-top:0.75rem">Ubicación referencial.{% if ficha.mapa.proveedor == "OpenStreetMap" %} Mapa de © colaboradores de OpenStreetMap.{% endif %}</p>
     </div>
   </section>
   {% endif %}
@@ -225,6 +356,48 @@
 {% include "partials/_footer.html" %}
 {% include "partials/_galeria.html" %}
 {% include "partials/_scripts_common.html" %}
+{% if ficha and ficha.tipologias | length > 1 %}
+<script>
+(() => {
+  const lista = document.getElementById('unidades'), botones = document.getElementById('unidades-botones')
+  const total = lista.children.length, actual = () => Math.min(total - 1, Math.max(0, Math.round(lista.scrollLeft / (lista.clientWidth || 1))))
+  const contar = () => { document.getElementById('unidades-cuenta').textContent = `${actual() + 1} de ${total}` }
+  botones.addEventListener('click', e => { const b = e.target.closest('button[data-paso]'); if (b) lista.scrollTo({ left: (actual() + Number(b.dataset.paso)) * lista.clientWidth, behavior: 'smooth' }) })
+  lista.addEventListener('scroll', contar, { passive: true })
+})()
+</script>
+{% endif %}
+{% if ficha and ficha.simulador %}
+<script src="/js/calculos_credito.js"></script>
+<script src="/js/simulador_pago.js"></script>
+<script>
+(() => {
+  const S = {{ ficha.simulador | tojson }}
+  const $ = id => document.getElementById(id)
+  const nf = n => new Intl.NumberFormat('es-CL', { maximumFractionDigits: n })
+  const uf = (v, d = 1) => nf(d).format(v) + ' UF'
+  const clp = v => S.uf ? '$' + nf(0).format(Math.round(v * S.uf / 1000) * 1000) : ''
+  const conPesos = (v, d) => uf(v, d) + (S.uf ? `<small>aprox. ${clp(v)}</small>` : '')
+  function calcular() {
+    const r = SimuladorPago.simular({ precioUF: S.precio_uf, creditoPct: Number($('sim-credito').value), financiadoPct: $('sim-financiado') ? Number($('sim-financiado').value) : 0,
+      contadoMinPct: S.contado_min, financiadoMaxPct: S.financiado_max, cuotas: $('sim-cuotas') ? Number($('sim-cuotas').value) : 0, plazoAnios: Number($('sim-plazo').value), teaPct: Number($('sim-tasa').value) })
+    $('sim-credito-v').textContent = nf(2).format(r.creditoPct) + ' %'
+    if ($('sim-financiado')) { $('sim-financiado').max = r.financiadoMaximo; $('sim-financiado').value = r.financiadoPct; $('sim-financiado-v').textContent = nf(2).format(r.financiadoPct) + ' %' }
+    $('r-contado-pct').textContent = nf(2).format(r.contadoPct) + ' %'
+    $('r-contado').innerHTML = conPesos(r.contadoUF)
+    if ($('r-cuota')) $('r-cuota').innerHTML = r.cuotas ? conPesos(r.cuotaUF, 2) + `<small>${r.cuotas} meses</small>` : 'Sin cuotas'
+    $('r-credito').innerHTML = conPesos(r.creditoUF, 0)
+    $('r-dividendo').innerHTML = conPesos(r.dividendoUF, 2) + `<small>${r.plazo} años</small>`
+    $('r-total').textContent = uf(r.totalUF, 2)
+    $('r-total-clp').textContent = S.uf ? 'aprox. ' + clp(r.totalUF) : ''
+    $('r-despues').textContent = r.cuotas ? `Después de las ${r.cuotas} cuotas: ${uf(r.dividendoUF, 2)} al mes` : ''
+    $('r-sueldo').textContent = S.uf ? clp(r.sueldoUF) : uf(r.sueldoUF)
+  }
+  document.querySelector('.sim-controles').addEventListener('input', calcular)
+  calcular()
+})()
+</script>
+{% endif %}
 {% if ficha and ficha.imagenes %}
 <script>
 const QS_FOTOS = {{ ficha.imagenes | tojson }}

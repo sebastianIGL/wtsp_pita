@@ -23,7 +23,7 @@ from app.clients.supabase import _supabase_request
 from app.core.config import MAX_BAJAS_PCT_DEFECTO, get_settings, leer_max_bajas_pct
 from app.core.http import http_client
 from app.core.utilidades import _safe_httpx_error
-from app.services import renta
+from app.services import detalle_depa, renta
 from app.services import seminuevos as sn
 
 logger = logging.getLogger("wtsp_pita")
@@ -380,15 +380,16 @@ async def _pedir_detalle(client: Any, slug: str) -> httpx.Response:
     return r
 
 
-async def _actualizar_rentas() -> Optional[Dict[str, str]]:
-    """Segunda fase: el arriendo (bloque ``investment`` del detalle) de los activos arrendados que no lo tienen o lo consultaron hace más de 7 días. Es un extra: no crea errores,
-    no da de baja nada y lo que falle queda para la próxima corrida. Devuelve el aviso para el log, o ``None`` si no quedó nada pendiente. Los mensajes nunca llevan el ``slug``."""
+async def _actualizar_detalles(avisos: List[Dict[str, str]]):
+    """Segunda fase: el detalle de cada departamento activo que no se ha consultado o se consultó hace más de 7 días (la ficha: metros, piso, año, comodidades, descripción…) y,
+    en los arrendados, el arriendo (bloque ``investment``). Es un extra: no crea errores, no da de baja nada y lo que falle queda para la próxima corrida (se anota en ``avisos``).
+    Genera ``(hechos, total)`` para que la corrida manual no quede muda mientras tanto. Los mensajes nunca llevan el ``slug``."""
     ahora = datetime.now(timezone.utc)
     filas = await _supabase_request("GET", "/Proyecto", params={
         "inmobiliaria_id": f"eq.{BUYDEPA_INMOBILIARIA_ID}", "activo": "eq.true", "select": "id,datos_externos,datos_internos"}) or []
-    pendientes = [p for p in filas if sn.arrendado(p) and (p.get("datos_internos") or {}).get("slug") and renta.vencida(p, ahora)]
+    pendientes = [p for p in filas if (p.get("datos_internos") or {}).get("slug") and (detalle_depa.vencido(p, ahora) or (sn.arrendado(p) and renta.vencida(p, ahora)))]
     if not pendientes:
-        return None
+        return
     hechos = seguidos = 0
     async with http_client(30) as client:
         for i, p in enumerate(pendientes):
@@ -399,19 +400,23 @@ async def _actualizar_rentas() -> Optional[Dict[str, str]]:
                 if r.status_code == 429:
                     break
                 r.raise_for_status()
-                investment = r.json().get("investment")
-                if not isinstance(investment, dict):
-                    raise ValueError("sin bloque investment")
-                await _supabase_request("PATCH", "/Proyecto", params={"id": f"eq.{p['id']}"},
-                                        json={"datos_internos": {**p["datos_internos"], "renta": renta.desde_investment(investment, ahora)}}, extra_headers={"Prefer": "return=minimal"})
+                cuerpo = r.json()
+                inversion = cuerpo.get("investment")
+                if not isinstance(inversion, dict) and not isinstance(cuerpo.get("apartment"), dict):
+                    raise ValueError("respuesta sin datos del departamento")
+                cambios: Dict[str, Any] = {"datos_externos": {**(p.get("datos_externos") or {}), "detalle": detalle_depa.desde_respuesta(cuerpo, ahora)}}
+                if sn.arrendado(p) and isinstance(inversion, dict):
+                    cambios["datos_internos"] = {**p["datos_internos"], "renta": renta.desde_investment(inversion, ahora)}
+                await _supabase_request("PATCH", "/Proyecto", params={"id": f"eq.{p['id']}"}, json=cambios, extra_headers={"Prefer": "return=minimal"})
                 hechos += 1
                 seguidos = 0
             except Exception as e:
-                logger.warning("Buydepa | no se pudo actualizar el arriendo de un departamento (%s)", type(e).__name__)
+                logger.warning("Buydepa | no se pudo actualizar el detalle de un departamento (%s)", type(e).__name__)
                 seguidos += 1
                 if seguidos >= MAX_FALLOS_SEGUIDOS:
                     break
                 continue
+            yield i + 1, len(pendientes)
             quedan, reinicio = _entero_cabecera(r, "X-RateLimit-Remaining"), _entero_cabecera(r, "X-RateLimit-Reset")
             if quedan is not None and quedan <= MARGEN_LIMITE and i + 1 < len(pendientes):
                 # ``Reset`` llega como hora Unix; si fuera una cantidad de segundos, un número chico, también sirve
@@ -420,9 +425,8 @@ async def _actualizar_rentas() -> Optional[Dict[str, str]]:
                     break
                 await _esperar(max(1.0, espera))
     sin_hacer = len(pendientes) - hechos
-    if not sin_hacer:
-        return None
-    return {"direccion": "Arriendos", "motivo": f"{hechos} de {len(pendientes)} consultados; los otros {sin_hacer} se intentan en la próxima corrida"}
+    if sin_hacer:
+        avisos.append({"direccion": "Detalles", "motivo": f"{hechos} de {len(pendientes)} consultados; los otros {sin_hacer} se intentan en la próxima corrida"})
 
 
 async def _revertir_proyecto_huerfano(proyecto_id: Any) -> None:
@@ -706,12 +710,11 @@ async def _sincronizar_buydepa(usuario_id: Optional[str], origen: str):
     if not integra and not avisos:
         avisos.append({"motivo": f"Descarga incompleta ({motivo_descarga})"})
     try:                                    # segunda fase, con la principal ya guardada: un fallo aquí solo deja un aviso y no cambia el estado de la corrida
-        aviso_renta = await _actualizar_rentas()
+        async for hechos, por_hacer in _actualizar_detalles(avisos):
+            yield f"data: {json.dumps({'t': 'detalle', 'n': hechos, 'total': por_hacer})}\n\n"
     except Exception as e:
-        logger.warning("Buydepa | no se pudieron actualizar los arriendos (%s)", type(e).__name__)
-        aviso_renta = {"direccion": "Arriendos", "motivo": "No se pudieron actualizar; se intenta en la próxima corrida"}
-    if aviso_renta:
-        avisos.append(aviso_renta)
+        logger.warning("Buydepa | no se pudieron actualizar los detalles (%s)", type(e).__name__)
+        avisos.append({"direccion": "Detalles", "motivo": "No se pudieron actualizar; se intenta en la próxima corrida"})
     await _registrar_log_scraping("buydepa", usuario_id, creados, actualizados, desactivados, len(errores), errores + avisos + [marca_origen], estado_log)
     yield f"data: {json.dumps({'t':'done','creados':creados,'actualizados':actualizados,'desactivados':desactivados,'errores':len(errores),'detalle_errores':errores + avisos})}\n\n"
 

@@ -92,15 +92,28 @@ def estacionamientos_y_bodegas(p: Any) -> List[str]:
     return salida
 
 
-def mapa(p: Any) -> Optional[Dict[str, str]]:
-    """El mapa de la ficha (OpenStreetMap, sin llave ni cookies) y el enlace para abrirlo aparte. ``None`` sin coordenadas o si caen fuera de Chile continental."""
+_LLAVE_MAPA = re.compile(r"^[A-Za-z0-9_-]{20,80}$")
+
+
+def llave_de_mapa(valor: Any) -> Optional[str]:
+    """La llave de Google para el mapa, o ``None`` si no está o no tiene forma de llave (entonces se usa OpenStreetMap)."""
+    v = str(valor or "").strip()
+    return v if _LLAVE_MAPA.match(v) else None
+
+
+def mapa(p: Any, llave: Any = None) -> Optional[Dict[str, str]]:
+    """El mapa de la ficha y el enlace para abrirlo aparte: el de Google (API oficial para incrustar) si hay llave; si no, OpenStreetMap. ``None`` sin coordenadas o si caen fuera de Chile continental."""
     lat, lon = _numero(externos(p).get("latitude"), -56.0, -17.0), _numero(externos(p).get("longitude"), -76.0, -66.0)
     if lat is None or lon is None:
         return None
+    enlace = f"https://www.google.com/maps/search/?api=1&query={lat:.6f}%2C{lon:.6f}"
+    google = llave_de_mapa(llave)
+    if google:
+        return {"marco": f"https://www.google.com/maps/embed/v1/place?key={google}&q={lat:.6f}%2C{lon:.6f}&zoom=16&language=es", "enlace": enlace, "proveedor": "Google"}
     return {
         "marco": (f"https://www.openstreetmap.org/export/embed.html?bbox={lon - 0.006:.6f}%2C{lat - 0.004:.6f}%2C{lon + 0.006:.6f}%2C{lat + 0.004:.6f}"
                   f"&layer=mapnik&marker={lat:.6f}%2C{lon:.6f}"),
-        "enlace": f"https://www.google.com/maps/search/?api=1&query={lat:.6f}%2C{lon:.6f}",
+        "enlace": enlace, "proveedor": "OpenStreetMap",
     }
 
 

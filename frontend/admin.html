@@ -1444,6 +1444,11 @@
 
   const SCRAPING_ICONOS = { creado: '🟢', actualizado: '🔵', sin_cambios: '⚪', error: '🔴', omitido: '⚪' };
 
+  function _renderScrapingDetalle(evt) {      // segunda parte de la corrida: el detalle de cada departamento (puede tardar unos minutos la primera vez)
+    const el = document.getElementById('scraping-resultado');
+    el.className = 'glass mb-5 rounded-xl border px-4 py-3 text-sm val-text';
+    el.textContent = `Los departamentos ya están al día. Leyendo sus fichas: ${Number(evt.n)} de ${Number(evt.total)}… no cierres esta ventana.`;
+  }
   function _renderScrapingProgreso(evt) {
     const resultadoEl = document.getElementById('scraping-resultado');
     resultadoEl.className = 'glass mb-5 rounded-xl border px-4 py-3 text-sm val-text';
@@ -1498,6 +1503,7 @@
           if (!line.startsWith('data:')) continue;
           const evt = JSON.parse(line.slice(5).trim());
           if (evt.t === 'prog') _renderScrapingProgreso(evt);
+          else if (evt.t === 'detalle') _renderScrapingDetalle(evt);
           else if (evt.t === 'done') done_data = evt;
           else if (evt.t === 'error') throw new Error(evt.msg);
         }

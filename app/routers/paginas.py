@@ -18,6 +18,7 @@ from app.services import legal
 from app.services.directorio import DirectorioNoDisponible, indice_publico, json_ld as json_ld_subsidio, obtener_subsidio, slugs_de_subsidios
 from app.services.estadisticas import formatear_miles, total_clientes
 from app.services.ficha_proyecto import ORIGENES, obtener_ficha, slugs_de_proyectos_nuevos
+from app.services.seminuevos import llave_de_mapa
 from app.services.seo import PAGINAS_PUBLICAS, SITIO_URL, construir_robots, construir_sitemap
 
 logger = logging.getLogger("wtsp_pita")
@@ -30,6 +31,7 @@ def _contexto_comun(request: Request) -> dict:
     interruptores de ``app/core/interruptores.py`` (funciones ocultas por decisión del dueño)."""
     return {"gtm_id": get_settings().gtm_id, "razon_social": legal.RAZON_SOCIAL, "anio": datetime.now(ZoneInfo("America/Santiago")).year, "mostrar_contacto_empresas": interruptores.CONTACTO_EMPRESAS,
             "mostrar_funcionalidades": interruptores.FUNCIONALIDADES,
+            "mapa_google": bool(llave_de_mapa(get_settings().google_maps_embed_key)),
             "mostrar_newsletter": interruptores.NEWSLETTER}
 
 

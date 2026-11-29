@@ -23,6 +23,7 @@ from app.core.config import get_settings
 from app.clients.supabase import _supabase_request
 from app.core import interruptores
 from app.core.cache_proyectos import _CACHE_TTL
+from app.services import detalle_depa, uf as servicio_uf
 from app.services import seminuevos as sn
 
 logger = logging.getLogger("wtsp_pita")
@@ -192,6 +193,45 @@ def _recortar(texto: str, largo: int) -> str:
 
 # ── los datos de la página ───────────────────────────────────────────────────
 
+def _datos_unidad(p: Dict[str, Any], nuevo: bool, dorms: Any, banos: Any, estudio: bool, m2: Optional[float]) -> List[Dict[str, str]]:
+    """Los íconos de la tarjeta: ``{"icono", "valor", "rotulo"}``. En una semi-nueva, además bodegas y estacionamientos (también en cero: informa que no tiene), metros interiores y exteriores y piso."""
+    def dato(icono: str, valor: Any, uno: str, varios: Optional[str] = None) -> Dict[str, str]:
+        n = _a_numero(valor)
+        return {"icono": icono, "valor": _num(n, 0 if n == int(n) else 1) if n is not None else str(valor), "rotulo": uno if varios is None or n == 1 else varios}
+    salida: List[Dict[str, str]] = []
+    if estudio:
+        salida.append({"icono": "cama", "valor": "Estudio", "rotulo": "Un ambiente"})
+    elif _a_numero(dorms) is not None:
+        salida.append(dato("cama", dorms, "Dormitorio", "Dormitorios"))
+    if _a_numero(banos) is not None:
+        salida.append(dato("bano", banos, "Baño", "Baños"))
+    if not nuevo:
+        externos = sn.externos(p)
+        for clave, icono, uno, varios in (("storages", "bodega", "Bodega", "Bodegas"), ("parkings", "auto", "Estacionamiento", "Estacionamientos")):
+            if isinstance(externos.get(clave), int) and not isinstance(externos.get(clave), bool):
+                salida.append(dato(icono, externos[clave], uno, varios))
+    interiores = [] if nuevo else detalle_depa.metros(p)
+    if interiores:
+        salida += [{"icono": "area", "valor": v, "rotulo": r} for v, r in interiores]
+    elif m2:
+        salida.append({"icono": "area", "valor": f"{_num(m2, 1)} m²", "rotulo": "Superficie útil" if nuevo else "Superficie total"})
+    if not nuevo and detalle_depa.piso(p):
+        salida.append({"icono": "piso", "valor": str(detalle_depa.piso(p)), "rotulo": "Piso"})
+    return salida
+
+
+def _simulador(p: Dict[str, Any], precio_uf: Optional[float]) -> Optional[Dict[str, Any]]:
+    """Los datos del simulador de pago de una semi-nueva (precio y condiciones del pie que informa Buydepa). La tasa y el plazo iniciales son los de la calculadora de crédito del CRM."""
+    pct = sn.porcentajes(sn.externos(p))
+    if not pct or not precio_uf:
+        return None
+    cuotas = sn.externos(p).get("maxInstallments")
+    cuotas = int(cuotas) if isinstance(cuotas, int) and cuotas > 0 else 0
+    opciones = sorted({n for n in (12, 24, 36, 48, 60) if n <= cuotas} | ({cuotas} if cuotas else set()))
+    return {"precio_uf": precio_uf, "contado_min": pct[0], "financiado_max": pct[1], "cuotas": cuotas, "opciones": opciones, "sin_interes": detalle_depa.sin_interes(p),
+            "tea": 4.5, "plazo": 30, "uf": None}
+
+
 def armar_ficha(p: Dict[str, Any], slug: str) -> Dict[str, Any]:
     nombre = str(p.get("nombre") or "Proyecto")
     ubicacion = str(p.get("ubicacion") or "")
@@ -219,6 +259,7 @@ def armar_ficha(p: Dict[str, Any], slug: str) -> Dict[str, Any]:
             dorms = dorms if _a_numero(dorms) else None
             banos = banos if _a_numero(banos) else None
         tipologias.append({
+            "datos": _datos_unidad(p, nuevo, dorms, banos, estudio, m2),
             "nombre": str(t.get("nombre") or "Tipología"),
             "dormitorios": dorms, "banos": banos, "estudio": estudio,
             "extras": [] if nuevo else sn.estacionamientos_y_bodegas(p),
@@ -262,7 +303,9 @@ def armar_ficha(p: Dict[str, Any], slug: str) -> Dict[str, Any]:
     imagenes = _imagenes(p)
     return {
         "slug": slug, "nombre": nombre, "ubicacion": ubicacion, "nuevo": nuevo,
-        "comuna": None if nuevo else sn.comuna(p), "arrendado": (not nuevo) and sn.arrendado(p), "mapa": None if nuevo else sn.mapa(p),
+        "comuna": None if nuevo else sn.comuna(p), "arrendado": (not nuevo) and sn.arrendado(p), "mapa": None if nuevo else sn.mapa(p, get_settings().google_maps_embed_key),
+        "texto_largo": [] if nuevo else detalle_depa.descripcion(p), "caracteristicas": [] if nuevo else detalle_depa.caracteristicas(p), "comodidades": [] if nuevo else detalle_depa.comodidades(p),
+        "simulador": None if nuevo or not get_settings().buydepa_mostrar_pie_publico else _simulador(p, min((t["valor_uf"] for t in tipologias if t["valor_uf"]), default=None)),
         "inmobiliaria": str((p.get("Inmobiliaria") or {}).get("nombre") or ""),
         "imagenes": imagenes, "og_image": imagenes[0] if imagenes else None,
         "subsidios": subsidios, "entregas": entregas, "tipologias": tipologias, "desde": desde, "pago": pago, "pie": pie,
@@ -372,4 +415,11 @@ async def obtener_ficha(slug: str) -> Optional[Dict[str, Any]]:
     fila = await _fila(proyecto_id)
     if not fila or not es_publico(fila):
         return None
-    return {**armar_ficha(fila, slug), "parecidas": await _parecidas(fila)}
+    ficha = armar_ficha(fila, slug)
+    if ficha["simulador"]:
+        try:
+            dato = await servicio_uf.uf_del_dia()
+            ficha["simulador"]["uf"] = dato[0] if dato else None              # sin UF del día no se muestran pesos (nunca se inventa)
+        except Exception as e:
+            logger.warning("Ficha de proyecto | no se pudo leer la UF (%s)", type(e).__name__)
+    return {**ficha, "parecidas": await _parecidas(fila)}

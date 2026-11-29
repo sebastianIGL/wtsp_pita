@@ -114,6 +114,7 @@ class Settings(BaseSettings):
     # ID del contenedor de Google Tag Manager (GTM-XXXXXXX) para la medición del sitio PÚBLICO. Sin él (o con un valor que no tenga ese
     # formato) no se carga nada de Google ni se muestra el aviso de cookies. Con él, Tag Manager solo se carga si la persona lo acepta.
     gtm_id: Optional[str] = Field(None, validation_alias=_alias("GTM_ID"))
+    google_maps_embed_key: str = Field("", validation_alias=_alias("GOOGLE_MAPS_EMBED_KEY"))      # opcional: con ella el mapa de las fichas es el de Google (Maps Embed API); sin ella, OpenStreetMap
     bot_reply_delay: int = Field(30, validation_alias=_alias("BOT_REPLY_DELAY"))
     # Horas (hora de Chile) entre las que el bot RESPONDE mensajes de texto. 0–24 = siempre (24/7).
     # No afecta a los avisos a ejecutivos, que tienen sus propios horarios fijos.

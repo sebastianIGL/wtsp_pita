@@ -71,6 +71,13 @@ uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 - `/viviendas` muestra todas las viviendas disponibles (las semi-nuevas sin fotos al final, con «Fotos próximamente»; el carrusel de la portada solo usa las con fotos) y filtra por texto, nuevo/semi-nuevo, **para vivir o invertir** (arrendada = invertir; desocupada o proyecto nuevo = vivir; sin dato solo aparece en «todas»), **comuna** y **rango de precio**.
 - La ficha de una semi-nueva propone hasta 3 **viviendas parecidas**: misma comuna, precio ±15 % y mismo uso (`MARGEN_PRECIO` en `app/services/ficha_proyecto.py`). No publica arriendos ni rentabilidad.
 
+## Ficha de una semi-nueva: detalle, simulador y mapa
+
+- **Detalle de Buydepa** (`app/services/detalle_depa.py`, sin migración): la segunda fase de la sincronización lee `/_web/apartments/{slug}` de todos los activos sin detalle o con más de 7 días y guarda en `datos_externos.detalle` metros interiores y exteriores, piso, orientación, año, comodidades, gastos comunes, contribuciones, promociones y la descripción. La primera corrida tarda unos 4 minutos (la manual muestra el avance).
+- La ficha muestra la tarjeta con íconos (varias tipologías: en grilla; en celular, una por vez), la **descripción sin el discurso comercial** de Buydepa (se filtra al mostrar), «Características» y comodidades.
+- **Simula tu pago mensual** (`frontend/js/simulador_pago.js`, con las fórmulas de `calculos_credito.js`; solo con `BUYDEPA_MOSTRAR_PIE_PUBLICO`): crédito del banco, parte del pie financiada, cuotas, plazo y tasa (por defecto 4,5 % anual efectiva y 30 años, como la calculadora del CRM). La cuota del pie se muestra sin interés ni gastos operacionales, con su advertencia. No publica arriendos ni rentabilidad.
+- **Mapa:** con `GOOGLE_MAPS_EMBED_KEY` (opcional; llave de «Maps Embed API» restringida al dominio) es el de Google; sin ella, OpenStreetMap. La política de cookies cambia sola según cuál esté activo.
+
 ## Ficha pública de un proyecto (`/viviendas/{slug}`)
 - `app/services/ficha_proyecto.py` + `frontend/proyecto.html`. Muestra galería, etiquetas (subsidios y entrega), las tipologías
   **activas con stock** («Disponible» o «Últimas unidades» hasta 3 unidades; el número exacto nunca se muestra), «Condiciones de compra» (en las semi-nuevas, «¿Cuánto necesitas para el pie?», por partes)
