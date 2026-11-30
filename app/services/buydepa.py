@@ -474,13 +474,24 @@ def _fotos_de_etapa(etapa: Any) -> List[str]:
 
 def _imagenes_buydepa(images: Any) -> List[str]:
     """Fotos a mostrar de un departamento. ``images`` llega en dos formas: un arreglo de URLs (se usa completo) o un objeto por etapa (``legacy``, ``pre-remodeling``,
-    ``post-remodeling``, ``inspection``). Del objeto: las ``standard`` de 'post-remodeling' (ya remodelado) y, si no tiene, las de 'legacy'. Se descartan 'pre-remodeling' e
-    'inspection' (son del estado anterior a la remodelación) y las ``immersive``."""
+    ``post-remodeling``, ``inspection``). Del objeto: las ``standard`` de 'post-remodeling' (ya remodelado) y, si no tiene, las de 'legacy'. 'inspection' solo sirve de
+    respaldo (ver ``_elegir_imagenes``); 'pre-remodeling' (el estado anterior, con marca de agua) y las ``immersive`` se descartan siempre."""
     if isinstance(images, list):
         return _urls_imagen(images)
     if isinstance(images, dict):
         return _fotos_de_etapa(images.get("post-remodeling")) or _fotos_de_etapa(images.get("legacy"))
     return []
+
+
+def _elegir_imagenes(images: Any, existente: Dict[str, Any]) -> List[str]:
+    """Las fotos que corresponde guardar: las de ``_imagenes_buydepa`` y, mientras no existan, las ``standard`` de 'inspection' (el departamento vacío y ya pintado, más fachada
+    y áreas comunes). El respaldo nunca pisa otras fotos que ya estén guardadas."""
+    preferidas = _imagenes_buydepa(images)
+    if preferidas:
+        return preferidas
+    respaldo = _fotos_de_etapa(images.get("inspection")) if isinstance(images, dict) else []
+    guardadas = {u for u in [*(existente.get("imagenes") or []), existente.get("imagen_url")] if u}
+    return respaldo if guardadas <= set(respaldo) else []
 
 
 async def _sincronizar_imagenes_depa(existente: Dict[str, Any], imagenes: List[str]) -> bool:
@@ -606,7 +617,7 @@ async def _sincronizar_buydepa(usuario_id: Optional[str], origen: str):
                         hubo_cambio = True
                     if await _quitar_sala_piloto_depa(existente):
                         hubo_cambio = True
-                    if await _sincronizar_imagenes_depa(existente, _imagenes_buydepa(item.get("images"))):
+                    if await _sincronizar_imagenes_depa(existente, _elegir_imagenes(item.get("images"), existente)):
                         hubo_cambio = True
                     if await _sincronizar_precio_depa(existente, item, uf_clp, fuente_id):
                         hubo_cambio = True
@@ -622,7 +633,7 @@ async def _sincronizar_buydepa(usuario_id: Optional[str], origen: str):
                     direccion  = direccion_log or f"Depto buydepa {fuente_id}"
                     precio_uf  = _precio_a_uf(item.get("listPrice"), uf_clp)
                     ahorro_min = sn.pie_total_uf(sn.datos_del_item(item)[0], precio_uf)
-                    imagenes   = _imagenes_buydepa(item.get("images"))
+                    imagenes   = _elegir_imagenes(item.get("images"), {})
                     codigo     = f"buydepa-{fuente_id}"
 
                     proyecto = await _supabase_request("POST", "/Proyecto", json={
