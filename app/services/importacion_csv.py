@@ -216,6 +216,8 @@ async def importar_clientes_stream(*, text, delimiter, is_serviu, empresa_id, pr
                     v = veredictos.get(f["id"]) or {}
                     if f["id"] in ya_en_cola:
                         quedan.append("ya se reasignó en esta carga")
+                    elif v.get("compro"):
+                        quedan.append("ya compró: se queda con su ejecutivo")
                     elif not v.get("reasignable"):
                         quedan.append("ya tiene ejecutivo y tuvo movimiento en los últimos 7 días" if v.get("dias_sin_cambios") is not None or v.get("ultimo_cambio") else
                                       ("no se pudo revisar su movimiento" if v.get("sin_datos") else "no se puede comprobar su último movimiento"))

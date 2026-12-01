@@ -17,12 +17,12 @@ FUENTES = ("meta_ads", "chatbot", "formulario_web", "referido", "excel", "manual
 MEDIOS = ("whatsapp", "chatbot", "correo", "llamada", "presencial")
 NOTA_MAX = 300
 # Quien ya está más adelante en el proceso no vuelve atrás por enviar de nuevo su evaluación.
-ESTADOS_QUE_NO_RETROCEDEN = ("aprobado", "cotizacion_enviada")
+ESTADOS_QUE_NO_RETROCEDEN = ("aprobado", "cotizacion_enviada", "compra")
 # «Estado de gestión» de quien aún no fue contactado: nada o «Sin contactar». Al enviarle el primer WhatsApp pasa solo a «Primer WA»; los demás estados los cambia la persona y no se tocan.
 ESTADOS_SIN_CONTACTO = (None, "", "sin_contactar")
 # Los únicos «Estado de gestión» que se aceptan al guardar (los mismos de ``_EG_MAP`` de ``frontend/index.html``; una prueba los compara). «Sin estado» se guarda como vacío (``None``).
 ESTADOS_GESTION = ("sin_contactar", "primer_llamado", "primer_wtsp", "interesado", "sin_rsh", "creando_rsh", "enviando_docs", "por_evaluar", "en_evaluacion", "aprobado",
-                   "cotizacion_enviada", "no_interesado", "no_califica", "cierre_perdido", "descartado")
+                   "cotizacion_enviada", "compra", "no_interesado", "no_califica", "cierre_perdido", "descartado")
 ESTADOS_CERRADOS = ("no_interesado", "no_califica", "cierre_perdido", "descartado")        # los que salen de las listas normales
 
 
@@ -141,15 +141,19 @@ async def marcar_en_evaluacion(cliente_id: int) -> Optional[str]:
 
 
 async def marcar_cotizacion_enviada(cliente_id: int) -> Optional[str]:
-    """Pasa al cliente a «Cotización enviada» y anota la gestión de hoy después de enviarle una cotización (a cualquier cliente, esté donde esté en el proceso).
+    """Pasa al cliente a «Cotización enviada» y anota la gestión de hoy después de enviarle una cotización (a cualquier cliente, esté donde esté en el proceso, salvo quien ya
+    compró: sigue en «Compra» y solo se anota la gestión).
 
-    Devuelve ``"cotizacion_enviada"`` o ``None`` si no se pudo cambiar. Nunca lanza: la cotización ya salió y eso no se deshace; un fallo aquí solo se anota en el registro."""
+    Devuelve el estado en que queda (``"cotizacion_enviada"`` o ``"compra"``) o ``None`` si no se pudo cambiar. Nunca lanza: la cotización ya salió y eso no se deshace; un fallo aquí solo se anota en el registro."""
     from datetime import datetime, timezone
     try:
+        filas = await _supabase_request("GET", "/Cliente", params={"id": f"eq.{cliente_id}", "select": "estado_gestion", "limit": "1"}) or []
+        compro = bool(filas) and filas[0].get("estado_gestion") == "compra"
+        cambios = {} if compro else {"estado_gestion": "cotizacion_enviada"}
         await _supabase_request("PATCH", "/Cliente", params={"id": f"eq.{cliente_id}"},
-                                json={"estado_gestion": "cotizacion_enviada", "Fecha Ult. Gestión": datetime.now(timezone.utc).isoformat()},
+                                json={**cambios, "Fecha Ult. Gestión": datetime.now(timezone.utc).isoformat()},
                                 extra_headers={"Prefer": "return=minimal"})
-        return "cotizacion_enviada"
+        return "compra" if compro else "cotizacion_enviada"
     except Exception as e:
         logger.warning("Clientes | no se pudo pasar a «Cotización enviada» tras cotizar (%s)", type(e).__name__)
         return None

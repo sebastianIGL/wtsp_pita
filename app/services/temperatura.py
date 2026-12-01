@@ -25,7 +25,7 @@ from app.clients.supabase import _supabase_request
 
 logger = logging.getLogger("wtsp_pita")
 
-SIN_TEMPERATURA = frozenset({"por_evaluar", "en_evaluacion", "aprobado", "cotizacion_enviada", "no_interesado", "no_califica", "cierre_perdido", "descartado"})
+SIN_TEMPERATURA = frozenset({"por_evaluar", "en_evaluacion", "aprobado", "cotizacion_enviada", "compra", "no_interesado", "no_califica", "cierre_perdido", "descartado"})
 PASOS_CON_PROPUESTA = frozenset({"INICIO", "ENTREGA", "DOCUMENTACION", "ESPERA_DOCS", "DOCS_RECIBIDOS"})
 ESTADOS_CON_PROPUESTA = frozenset({"interesado", "sin_rsh", "creando_rsh", "enviando_docs"})
 VENTANA_HORAS = 48

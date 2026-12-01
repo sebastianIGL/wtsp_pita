@@ -270,11 +270,11 @@
 
   // Qué pasa con los clientes que ya existen. Solo administración reasigna, solo los que llevan 7 días o más sin ningún cambio, y solo si ella confirma la lista completa que se muestra aquí.
   const ESTADOS_ES = { sin_contactar: 'Sin contactar', primer_llamado: 'Primer llamado', primer_wtsp: 'Primer WhatsApp', interesado: 'Interesado', sin_rsh: 'Sin RSH', creando_rsh: 'Creando RSH', enviando_docs: 'Enviando docs',
-                       por_evaluar: 'Por evaluar', en_evaluacion: 'En evaluación', aprobado: 'Aprobado', cotizacion_enviada: 'Cotización enviada', no_interesado: 'No interesado', no_califica: 'No califica' }
+                       por_evaluar: 'Por evaluar', en_evaluacion: 'En evaluación', aprobado: 'Aprobado', cotizacion_enviada: 'Cotización enviada', compra: 'Compra', no_interesado: 'No interesado', no_califica: 'No califica' }
   function bloqueDuplicados(a) {
     if (!a.duplicados) return ''
     if (!opts.esAdmin) return `<div class="cc-aviso" role="alert"><b>${num(a.duplicados)} ya existe${a.duplicados === 1 ? '' : 'n'} en el sistema</b> y no se cargará${a.duplicados === 1 ? '' : 'n'}. Si ya están asignados a otra persona, pide al administrador que revise el caso.</div>`
-    if (!a.se_reasignan) return `<div class="cc-info"><b>${num(a.duplicados)} duplicado${a.duplicados === 1 ? '' : 's'}</b>: ninguno lleva 7 días sin cambios, así que todos se quedan con su ejecutivo.</div>`
+    if (!a.se_reasignan) return `<div class="cc-info"><b>${num(a.duplicados)} duplicado${a.duplicados === 1 ? '' : 's'}</b>: ninguno se puede reasignar (solo los que llevan 7 días sin cambios y no han comprado), así que todos se quedan con su ejecutivo.</div>`
     const lista = a.reasignan_lista || []
     const htmlLista = lista.map(x => `<tr><td>${esc(x.nombre)}</td><td>${esc(x.ejecutivo)}</td><td>${esc(ESTADOS_ES[x.estado] || x.estado || '—')}</td><td style="text-align:right">${esc(x.dias == null ? '—' : x.dias)}</td></tr>`).join('')
     return `<div class="cc-aviso" role="alert"><b>${num(a.se_reasignan)} de los ${num(a.duplicados)} duplicados llevan 7 días o más sin ningún cambio</b> y podrían pasar a otro ejecutivo (vuelven a «Sin contactar»). Los otros ${num(a.duplicados - a.se_reasignan)} se quedan con su ejecutivo.

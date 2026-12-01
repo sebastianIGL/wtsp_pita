@@ -112,9 +112,12 @@ async def evaluar(clientes: List[Dict[str, Any]], ahora: Optional[datetime] = No
         ultima = max((f for f in fechas if f), default=None)
         dias = (ahora - ultima).days if ultima else None
         razones: List[str] = []
-        if ultima is not None and ultima <= limite:          # sin ninguna fecha no se puede comprobar que pasaron 7 días: en la duda, no se reasigna
+        compro = c.get("estado_gestion") == "compra"          # quien ya compró no se reasigna (reasignar lo devolvería a «Sin contactar»)
+        if not compro and ultima is not None and ultima <= limite:          # sin ninguna fecha no se puede comprobar que pasaron 7 días: en la duda, no se reasigna
             razones.append(f"sin cambios hace {dias} días")
         salida[cid] = {"reasignable": bool(razones), "razones": razones, "dias_sin_cambios": dias, "ultimo_cambio": ultima.isoformat() if ultima else None, "estado": c.get("estado_gestion") or None}
+        if compro:
+            salida[cid]["compro"] = True
     return salida
 
 

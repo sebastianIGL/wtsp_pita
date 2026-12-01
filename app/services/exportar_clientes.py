@@ -31,7 +31,7 @@ FORMATOS = ("xlsx", "csv")
 TZ = ZoneInfo("America/Santiago")
 
 ESTADOS = {"": "Sin estado", "sin_contactar": "Sin contactar", "primer_llamado": "Primer llamado", "primer_wtsp": "Primer WA", "interesado": "Interesado", "sin_rsh": "Sin RSH", "creando_rsh": "Creando RSH",
-           "enviando_docs": "Enviando docs", "por_evaluar": "Enviar a evaluar", "en_evaluacion": "En evaluación", "aprobado": "Aprobado", "cotizacion_enviada": "Cotización enviada",
+           "enviando_docs": "Enviando docs", "por_evaluar": "Enviar a evaluar", "en_evaluacion": "En evaluación", "aprobado": "Aprobado", "cotizacion_enviada": "Cotización enviada", "compra": "Compra",
            "no_interesado": "No interesado", "no_califica": "No califica", "cierre_perdido": "Cierre perdido", "descartado": "Rechazado"}
 FUENTES = {"meta_ads": "Meta Ads", "chatbot": "Chatbot", "formulario_web": "Formulario web", "referido": "Referido", "excel": "Excel", "manual": "Manual", "otro": "Otro"}
 

@@ -274,6 +274,14 @@
     #ld-menu button:hover { background:var(--ld-marca); }
     .ld-menu-t { font-size:.66rem; text-transform:uppercase; letter-spacing:.06em; color:var(--ld-suave); padding:8px 10px 2px; }
     .ld-cola:focus-visible, .ld-px:focus-visible, .ld-bk:focus-visible, .ld-cotizar:focus-visible, .ld-wa:focus-visible, .ld-mas:focus-visible, #ld-menu button:focus-visible, .kb-card:focus-visible, #selector-vista button:focus-visible { outline:2px solid #0ea5e9; outline-offset:2px; }
+
+    /* ── Compra: línea verde alrededor de la fila (Original y Tabla) o de la tarjeta (Pipeline) ── */
+    .eg-compra, .ld-et-compra { background:rgba(22,163,74,.35); color:#dcfce7; border:1px solid #22c55e; }
+    html:not(.dark) .eg-compra, html:not(.dark) .ld-et-compra { background:#bbf7d0; color:#14532d; border-color:#16a34a; }
+    tr.fila-compra > td { box-shadow:inset 0 2px 0 #16a34a, inset 0 -2px 0 #16a34a; }
+    tr.fila-compra > td:first-child { box-shadow:inset 2px 0 0 #16a34a, inset 0 2px 0 #16a34a, inset 0 -2px 0 #16a34a; }
+    tr.fila-compra > td:last-child, .ld-tabla tr.fila-compra > td.ld-c-acciones:last-child { box-shadow:inset -2px 0 0 #16a34a, inset 0 2px 0 #16a34a, inset 0 -2px 0 #16a34a; }
+    .kb-card.fila-compra { border:2px solid #16a34a; }
   </style>
 <script>if (/[?&]embed=1(&|$)/.test(location.search)) document.documentElement.classList.add('embed')</script>
 <style>html.embed #cabecera-crm, html.embed #menu-lateral, html.embed #abrir-menu { display: none !important; }</style>
@@ -1393,6 +1401,7 @@ const _EG_MAP = {
   en_evaluacion:   { label: 'En evaluación',  cls: 'eg-evaluacion'  },
   aprobado:        { label: 'Aprobado',       cls: 'eg-aprobado'    },
   cotizacion_enviada: { label: 'Cotización enviada', cls: 'eg-cotizacion' },
+  compra:          { label: 'Compra',         cls: 'eg-compra'      },
   no_interesado:   { label: 'No interesado',  cls: 'eg-no-interes'  },
   no_califica:     { label: 'No califica',    cls: 'eg-no-califica' },
   cierre_perdido:  { label: 'Cierre perdido', cls: 'eg-cierre-perdido' },
@@ -1453,12 +1462,14 @@ async function actualizarEstadoGestion(id, val, sel) {
     sel.dataset.prev = val
     const newCls = _egClass(val)
     sel.className = `eg-badge ${newCls}`
+    sel.closest?.('tr, .kb-card')?.classList.toggle('fila-compra', val === 'compra')
     await api('PATCH', `/api/clientes/${id}`, { estado_gestion: val || null })
     const c = clientes.find(x => x.id === id)                        // la lista en memoria también cambia: si no, al volver a dibujar (nota, edición, otra pestaña) se vería el estado anterior
     if (c) { c.estado_gestion = val || null; c.estado_gestion_en = new Date().toISOString() }
   } catch(e) {
     sel.value = prev
     sel.className = `eg-badge ${_egClass(prev)}`
+    sel.closest?.('tr, .kb-card')?.classList.toggle('fila-compra', prev === 'compra')
     toast('❌ Error al actualizar estado: ' + e.message, 'error')
   }
 }
@@ -1564,6 +1575,7 @@ function _msDate(val) {
 
 // ¿Está en un estado que el filtro «Estado gestión» normalmente esconde? (solo se ve cuando se busca por nombre, RUT o teléfono)
 function _ocultoPorEstado(c) { return _filtroEstadoGestionSet.size > 0 && !_filtroEstadoGestionSet.has(c.estado_gestion || '__sin_estado__') }
+function _claseCompra(c) { return c.estado_gestion === 'compra' ? ' fila-compra' : '' }          // quien compró va con una línea verde alrededor
 const _AVISO_OCULTO = 'Este cliente está en un estado que normalmente no se muestra; aparece porque lo buscaste'
 
 function clientesFiltrados(incluirCerrados = false) {
@@ -1777,7 +1789,7 @@ function renderTabla(data) {
               style="background:${_bc.bg};color:${_bc.color};border:1px solid ${_bc.border}">${_bc.icon} ${_bc.text}</span>`
       : ''
 
-    return headerHTML + `<tr class="trow border-b transition ${recordatorioClass}${_ocultoPorEstado(c) ? ' fila-oculta-estado' : ''}"${_ocultoPorEstado(c) ? ` title="${esc(_AVISO_OCULTO)}"` : ''}>
+    return headerHTML + `<tr class="trow border-b transition ${recordatorioClass}${_ocultoPorEstado(c) ? ' fila-oculta-estado' : ''}${_claseCompra(c)}"${_ocultoPorEstado(c) ? ` title="${esc(_AVISO_OCULTO)}"` : ''}>
       <td class="px-6 py-4 font-medium val-text">
         <span class="inline-flex items-center gap-1 flex-wrap">${esc(c.Contacto)}${badgeNuevo}${badgeContacto}</span>
         ${c.recordatorio_at ? `<div class="text-xs mt-0.5 ${_esRecordatorioVencido(c.recordatorio_at) ? 'text-red-400' : 'text-amber-400'}">📅 ${_formatFechaRecordatorio(c.recordatorio_at)}</div>` : ''}
@@ -1844,6 +1856,7 @@ const ETAPAS = [
   { key: 'en_evaluacion',      label: 'En evaluación',      sub: 'Enviado a evaluar crédito/subsidio',  color: '#d97706' },
   { key: 'aprobado',           label: 'Aprobado',           sub: 'Listo para cotizar',                  color: '#15803d' },
   { key: 'cotizacion_enviada', label: 'Cotización enviada', sub: 'Por correo o WhatsApp',               color: '#7c3aed' },
+  { key: 'compra',             label: 'Compra',             sub: 'Ya compró',                           color: '#10b981' },
 ]
 const ETAPAS_CERRADAS = [
   { key: 'no_interesado',  label: 'No interesado',  color: '#dc2626' },
@@ -1853,7 +1866,7 @@ const ETAPAS_CERRADAS = [
 ]
 const _ETAPA_POR_CLAVE = Object.fromEntries([...ETAPAS, ...ETAPAS_CERRADAS].map(e => [e.key, e]))
 // Qué valor de «estado de gestión» se guarda al soltar una tarjeta en cada columna (Nuevo no guarda nada: lo asigna el sistema)
-const _VALOR_AL_SOLTAR = { contactado: 'primer_wtsp', en_evaluacion: 'en_evaluacion', aprobado: 'aprobado', cotizacion_enviada: 'cotizacion_enviada', no_interesado: 'no_interesado', no_califica: 'no_califica', cierre_perdido: 'cierre_perdido', descartado: 'descartado' }
+const _VALOR_AL_SOLTAR = { contactado: 'primer_wtsp', en_evaluacion: 'en_evaluacion', aprobado: 'aprobado', cotizacion_enviada: 'cotizacion_enviada', compra: 'compra', no_interesado: 'no_interesado', no_califica: 'no_califica', cierre_perdido: 'cierre_perdido', descartado: 'descartado' }
 const FUENTES = { meta_ads: 'Meta Ads', chatbot: 'Chatbot', formulario_web: 'Formulario web', referido: 'Referido', excel: 'Excel', manual: 'Manual', otro: 'Otro' }
 const MEDIOS = { whatsapp: 'WhatsApp', chatbot: 'Chatbot', correo: 'Correo', llamada: 'Llamada', presencial: 'Presencial' }
 // Listas «Fuente» y «Medio» de los formularios de cliente: las mismas de las vistas (y las únicas que acepta el servidor)
@@ -1961,7 +1974,7 @@ function haceTexto(iso, ahora = new Date()) {
 // La etapa de un cliente. Nuevo y Contactado salen solos de lo que ya pasó con WhatsApp; las demás salen del estado de gestión que cambia el equipo.
 function etapaDe(c) {
   const eg = c.estado_gestion || ''
-  if (['cotizacion_enviada', 'aprobado', 'en_evaluacion', 'no_interesado', 'no_califica', 'cierre_perdido', 'descartado'].includes(eg)) return eg
+  if (['compra', 'cotizacion_enviada', 'aprobado', 'en_evaluacion', 'no_interesado', 'no_califica', 'cierre_perdido', 'descartado'].includes(eg)) return eg
   if (['primer_wtsp', 'primer_llamado', 'interesado', 'sin_rsh', 'creando_rsh', 'enviando_docs', 'por_evaluar'].includes(eg)) return 'contactado'     // «Sin contactar» y «Sin estado» no deciden: manda lo que ya pasó por WhatsApp
   return computeFunnelGroup(c) === 'sin_enviar' ? 'nuevo' : 'contactado'
 }
@@ -2057,7 +2070,7 @@ function ordenarLeads(lista, orden) {
 }
 
 function kpisDe(lista, ahora) {
-  const k = { total: lista.length, nuevo: 0, contactado: 0, en_evaluacion: 0, aprobado: 0, cotizacion_enviada: 0, cerrados: 0, nuevos24: 0, nuevosAyer: 0, sinContactar: 0, masAntiguoDias: null, hayFechas: false }
+  const k = { total: lista.length, nuevo: 0, contactado: 0, en_evaluacion: 0, aprobado: 0, cotizacion_enviada: 0, compra: 0, cerrados: 0, nuevos24: 0, nuevosAyer: 0, sinContactar: 0, masAntiguoDias: null, hayFechas: false }
   const ahoraMs = ahora.getTime()
   lista.forEach(c => {
     const e = etapaDe(c)
@@ -2349,7 +2362,7 @@ function _renderLeadsTabla(lista, x) {
   const encabezado = `<tr class="thead-row text-xs uppercase tracking-wider border-b">
     <th class="px-4 py-3 text-left"><input type="checkbox" aria-label="Seleccionar todos los de esta página" ${todosMarcados ? 'checked' : ''} onchange="seleccionarPaginaLeads(this.checked)"></th>
     ${cols.map(c => `<th class="px-4 py-3 text-left whitespace-nowrap ld-c-${c.key}"${c.titulo ? ` title="${esc(c.titulo)}"` : ''}>${esc(c.corta || c.label)}</th>`).join('')}</tr>`
-  const filas = pagina.map(c => `<tr class="trow border-b transition${_ocultoPorEstado(c) ? ' fila-oculta-estado' : ''}" data-lead="${Number(c.id)}"${_ocultoPorEstado(c) ? ` title="${esc(_AVISO_OCULTO)}"` : ''}>
+  const filas = pagina.map(c => `<tr class="trow border-b transition${_ocultoPorEstado(c) ? ' fila-oculta-estado' : ''}${_claseCompra(c)}" data-lead="${Number(c.id)}"${_ocultoPorEstado(c) ? ` title="${esc(_AVISO_OCULTO)}"` : ''}>
     <td class="px-4 py-3 align-top"><input type="checkbox" aria-label="Seleccionar a ${esc(c.Contacto)}" ${_seleccionLeads.has(c.id) ? 'checked' : ''} onchange="alternarSeleccionLead(${Number(c.id)}, this.checked)"></td>
     ${cols.map(col => `<td class="px-4 py-3 align-top ld-c-${col.key}">${_CELDAS[col.key](c, x)}</td>`).join('')}</tr>`).join('')
   document.getElementById('ld-contenido').innerHTML = `<div class="overflow-x-auto"><table class="w-full text-sm ld-tabla"><thead>${encabezado}</thead><tbody>${filas || `<tr><td colspan="${cols.length + 1}" class="px-6 py-12 text-center empty-text">No hay leads con estos filtros.</td></tr>`}</tbody></table></div>`
@@ -2461,7 +2474,7 @@ function _tarjeta(c, x) {
   const ahorro = _ahorroUF(c)
   const resp = c.ultimo_entrante_en ? `Respondió ${haceTexto(c.ultimo_entrante_en, x.ahora)}` : ''
   const abierta = _fichaAbierta === c.id
-  return `<div class="kb-card${abierta ? ' kb-abierta' : ''}${_ocultoPorEstado(c) ? ' fila-oculta-estado' : ''}" draggable="${abierta ? 'false' : 'true'}" data-kb-id="${Number(c.id)}" aria-expanded="${abierta}" aria-label="Cliente ${esc(c.Contacto)}"${_ocultoPorEstado(c) ? ` title="${esc(_AVISO_OCULTO)}"` : ''}>
+  return `<div class="kb-card${abierta ? ' kb-abierta' : ''}${_ocultoPorEstado(c) ? ' fila-oculta-estado' : ''}${_claseCompra(c)}" draggable="${abierta ? 'false' : 'true'}" data-kb-id="${Number(c.id)}" aria-expanded="${abierta}" aria-label="Cliente ${esc(c.Contacto)}"${_ocultoPorEstado(c) ? ` title="${esc(_AVISO_OCULTO)}"` : ''}>
     <div class="flex items-start justify-between gap-2"><span class="inline-flex items-center gap-1.5 min-w-0">${_circuloTemp(c)}<span class="font-semibold text-sm val-text kb-nombre">${esc(c.Contacto)}</span></span><span class="text-xs sidebar-text whitespace-nowrap">${esc(l.hace)}</span></div>
     <div class="text-xs sidebar-text mt-0.5">${esc(c.tipologia_nombre || 'Sin tipología')}${ahorro ? ' · Ahorro ' + esc(ahorro) : ''}</div>
     ${_temperaturaDe(c) != null && c.temperatura_motivo ? `<div class="ld-motivo">${esc(c.temperatura_motivo)}</div>` : ''}

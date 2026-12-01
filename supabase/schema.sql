@@ -167,7 +167,7 @@ CREATE TABLE public."Cliente" (
   wamid_plantilla      text,
   estado_plantilla     text,        -- 'enviado' | 'entregado' | 'leido' | 'fallido'
   ahorro_uf            numeric,
-  estado_gestion       text,        -- sin_contactar | primer_llamado | primer_wtsp | interesado | sin_rsh | creando_rsh | enviando_docs | en_evaluacion | aprobado | cotizacion_enviada | no_interesado | no_califica | cierre_perdido | descartado
+  estado_gestion       text,        -- sin_contactar | primer_llamado | primer_wtsp | interesado | sin_rsh | creando_rsh | enviando_docs | en_evaluacion | aprobado | cotizacion_enviada | compra | no_interesado | no_califica | cierre_perdido | descartado
   etapa_tipologia_id   int REFERENCES public."EtapaTipologia"(id),
   ultimo_recordatorio_tipo           text,
   ultimo_recordatorio_estado_gestion text,
