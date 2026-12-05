@@ -24,6 +24,10 @@ ESTADOS_SIN_CONTACTO = (None, "", "sin_contactar")
 ESTADOS_GESTION = ("sin_contactar", "primer_llamado", "primer_wtsp", "interesado", "sin_rsh", "creando_rsh", "enviando_docs", "por_evaluar", "en_evaluacion", "aprobado",
                    "cotizacion_enviada", "compra", "no_interesado", "no_califica", "cierre_perdido", "descartado")
 ESTADOS_CERRADOS = ("no_interesado", "no_califica", "cierre_perdido", "descartado")        # los que salen de las listas normales
+# En proceso avanzado (o ya compraron): NO cambian de ejecutivo por las vías masivas (carga de Excel, «Repartir…» y «asignar» de varios en la Tabla), por mucho tiempo que lleven sin cambios.
+# «Asignar ejecutivo» de a un cliente sigue libre, para que administración resuelva casos puntuales. Lista decidida por el dueño (2026-12-05).
+ESTADOS_NO_REASIGNABLES = {"enviando_docs": "Enviando docs", "por_evaluar": "Enviar a evaluar", "en_evaluacion": "En evaluación", "aprobado": "Aprobado",
+                           "cotizacion_enviada": "Cotización enviada", "compra": "Compra"}
 
 
 # Estados que la CONVERSACIÓN de WhatsApp pone sola (solo avanzan, nunca retroceden ni pisan lo que ya decidió una persona o un paso posterior). «Cierre perdido» NUNCA se pone solo.

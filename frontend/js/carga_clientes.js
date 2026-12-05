@@ -238,9 +238,11 @@
 
   function dibujarAsignarReparto() {
     const a = est.analisis, limite = a.limite_recomendado || LIMITE_POR_DEFECTO
-    titulo(`Repartir ${num(a.total)} ${a.total === 1 ? 'cliente' : 'clientes'}`)
-    cuerpo(`<p class="cc-suave" style="margin:0"><b>Hoy pertenecen a:</b> ${(a.actuales || []).map(x => `${esc(x.nombre)} (${num(x.cantidad)})`).join(' · ') || '—'}</p>
-      ${seccionAsignacion(a, limite)}
+    titulo(a.total ? `Repartir ${num(a.total)} ${a.total === 1 ? 'cliente' : 'clientes'}` : 'Nada que repartir')
+    const prot = a.protegidos || [], nProt = prot.reduce((s, p) => s + p.cantidad, 0)      // en proceso avanzado o ya compraron: el servidor los deja fuera del reparto
+    cuerpo(`${nProt ? `<div class="cc-aviso" role="status"><b>${num(nProt)} ${nProt === 1 ? 'cliente no se mueve' : 'clientes no se mueven'}</b> por su estado: ${prot.map(p => `${esc(p.nombre)} (${num(p.cantidad)})`).join(' · ')}.</div>` : ''}
+      ${a.total ? `<p class="cc-suave" style="margin:0"><b>Hoy pertenecen a:</b> ${(a.actuales || []).map(x => `${esc(x.nombre)} (${num(x.cantidad)})`).join(' · ') || '—'}</p>
+      ${seccionAsignacion(a, limite)}` : '<div class="cc-error" role="alert">No queda ningún cliente que repartir.</div>'}
       ${est.error ? `<div class="cc-error" role="alert">${esc(est.error)}</div>` : ''}`)
     pie(`<button type="button" class="cc-btn" data-cc="cerrar">Cancelar</button><button type="button" class="cc-btn cc-prim" data-cc="cargar" id="cc-cargar"></button>`)
     refrescarResumen()
@@ -274,10 +276,10 @@
   function bloqueDuplicados(a) {
     if (!a.duplicados) return ''
     if (!opts.esAdmin) return `<div class="cc-aviso" role="alert"><b>${num(a.duplicados)} ya existe${a.duplicados === 1 ? '' : 'n'} en el sistema</b> y no se cargará${a.duplicados === 1 ? '' : 'n'}. Si ya están asignados a otra persona, pide al administrador que revise el caso.</div>`
-    if (!a.se_reasignan) return `<div class="cc-info"><b>${num(a.duplicados)} duplicado${a.duplicados === 1 ? '' : 's'}</b>: ninguno se puede reasignar (solo los que llevan 7 días sin cambios y no han comprado), así que todos se quedan con su ejecutivo.</div>`
+    if (!a.se_reasignan) return `<div class="cc-info"><b>${num(a.duplicados)} duplicado${a.duplicados === 1 ? '' : 's'}</b>: ninguno se puede reasignar (solo los que llevan 7 días sin cambios y no están en proceso avanzado ni han comprado), así que todos se quedan con su ejecutivo.</div>`
     const lista = a.reasignan_lista || []
     const htmlLista = lista.map(x => `<tr><td>${esc(x.nombre)}</td><td>${esc(x.ejecutivo)}</td><td>${esc(ESTADOS_ES[x.estado] || x.estado || '—')}</td><td style="text-align:right">${esc(x.dias == null ? '—' : x.dias)}</td></tr>`).join('')
-    return `<div class="cc-aviso" role="alert"><b>${num(a.se_reasignan)} de los ${num(a.duplicados)} duplicados llevan 7 días o más sin ningún cambio</b> y podrían pasar a otro ejecutivo (vuelven a «Sin contactar»). Los otros ${num(a.duplicados - a.se_reasignan)} se quedan con su ejecutivo.
+    return `<div class="cc-aviso" role="alert"><b>${num(a.se_reasignan)} de los ${num(a.duplicados)} duplicados llevan 7 días o más sin ningún cambio</b> y podrían pasar a otro ejecutivo (vuelven a «Sin contactar»). Los otros ${num(a.duplicados - a.se_reasignan)} se quedan con su ejecutivo (tuvieron cambios, están en proceso avanzado o ya compraron).
         <b>Revisa la lista:</b> un ejecutivo puede estar trabajando un cliente por teléfono o WhatsApp sin dejar rastro en el CRM.
         <div style="max-height:220px;overflow:auto;margin-top:8px;border:1px solid var(--cc-borde);border-radius:8px;background:var(--cc-fondo)"><table class="cc-tabla-dup" style="width:100%;font-size:12px;border-collapse:collapse">
           <thead><tr style="text-align:left;color:var(--cc-suave)"><th style="padding:4px 8px">Cliente</th><th style="padding:4px 8px">Ejecutivo actual</th><th style="padding:4px 8px">Estado</th><th style="padding:4px 8px;text-align:right">Días sin cambios</th></tr></thead>
@@ -344,7 +346,7 @@
     if (!exceso) est.confirmo = false
     est.exceso = exceso
     if (boton) {
-      boton.textContent = aNum(a) > 0 ? (est.app !== 'repartir' && est.reasignar && a.se_reasignan > 0 ? `Cargar ${num(a.se_cargan)} y reasignar ${num(a.se_reasignan)}` : `${est.app === 'repartir' ? 'Repartir' : 'Cargar'} ${num(aNum(a))} cliente${aNum(a) === 1 ? '' : 's'}`) : 'Nada que cargar'
+      boton.textContent = aNum(a) > 0 ? (est.app !== 'repartir' && est.reasignar && a.se_reasignan > 0 ? `Cargar ${num(a.se_cargan)} y reasignar ${num(a.se_reasignan)}` : `${est.app === 'repartir' ? 'Repartir' : 'Cargar'} ${num(aNum(a))} cliente${aNum(a) === 1 ? '' : 's'}`) : (est.app === 'repartir' ? 'Nada que repartir' : 'Nada que cargar')
       boton.disabled = !(valido && (!exceso || est.confirmo)) || aNum(a) === 0
     }
   }
@@ -487,6 +489,7 @@
       const a = await res.json()
       if (mia !== est.solicitud) return
       est.analisis = a
+      if (Array.isArray(a.ids)) est.ids = a.ids                            // solo los que se pueden mover
       est.filas = (a.ejecutivos || []).map(p => ({ id: p.id, marcada: false, cantidad: null }))
       est.modo = 'repartir'
       usarRecomendacion(false)

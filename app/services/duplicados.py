@@ -4,6 +4,7 @@ Reglas (ajustadas el 2026-11-26 tras reasignar 118 clientes que sus ejecutivos s
 
 * Solo administración (owner y administradores) reasigna. Si una persona que NO es de administración sube un cliente que ya existe, no se toca nada: se le dice que el cliente ya está asignado y que pida a
   administración revisar el caso (nunca se le dice a quién pertenece).
+* **Nunca se reasigna** a un cliente en proceso avanzado o que ya compró (``ESTADOS_NO_REASIGNABLES``: Enviando docs, Enviar a evaluar, En evaluación, Aprobado, Cotización enviada y Compra).
 * Un duplicado es reasignable ÚNICAMENTE si pasaron **7 días o más sin ningún cambio**: ni cambio de estado, ni nota de una persona, ni llamada, ni cotización, ni mensaje del cliente, ni WhatsApp enviado,
   ni reasignación reciente (tampoco cuenta como cambio una nota del sistema). Antes también se reasignaba al que seguía en «Sin contactar» o «sin conversación»: se quitó, porque muchos ejecutivos
   trabajan a sus clientes por teléfono o WhatsApp sin dejar rastro en el CRM, y esas dos razones los hacían parecer abandonados.
@@ -21,6 +22,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 from app.clients.supabase import _supabase_request
 from app.core.errors import mensaje_publico
+from app.services.clientes_datos import ESTADOS_NO_REASIGNABLES
 
 logger = logging.getLogger("wtsp_pita")
 
@@ -112,12 +114,12 @@ async def evaluar(clientes: List[Dict[str, Any]], ahora: Optional[datetime] = No
         ultima = max((f for f in fechas if f), default=None)
         dias = (ahora - ultima).days if ultima else None
         razones: List[str] = []
-        compro = c.get("estado_gestion") == "compra"          # quien ya compró no se reasigna (reasignar lo devolvería a «Sin contactar»)
-        if not compro and ultima is not None and ultima <= limite:          # sin ninguna fecha no se puede comprobar que pasaron 7 días: en la duda, no se reasigna
+        protegido = c.get("estado_gestion") in ESTADOS_NO_REASIGNABLES          # en proceso avanzado o ya compró: no se reasigna (volvería a «Sin contactar»)
+        if not protegido and ultima is not None and ultima <= limite:          # sin ninguna fecha no se puede comprobar que pasaron 7 días: en la duda, no se reasigna
             razones.append(f"sin cambios hace {dias} días")
         salida[cid] = {"reasignable": bool(razones), "razones": razones, "dias_sin_cambios": dias, "ultimo_cambio": ultima.isoformat() if ultima else None, "estado": c.get("estado_gestion") or None}
-        if compro:
-            salida[cid]["compro"] = True
+        if protegido:
+            salida[cid]["protegido"] = True
     return salida
 
 

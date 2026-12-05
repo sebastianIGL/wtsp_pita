@@ -2415,6 +2415,9 @@ function _dibujarSeleccion() {
     <button type="button" onclick="_seleccionLeads.clear(); _repintarLeads()" class="ld-bk ml-auto">Quitar selección</button>`
 }
 
+// Los que no cambian de ejecutivo en bloque (los mismos de ``ESTADOS_NO_REASIGNABLES`` del servidor; una prueba los compara). De a uno, con «Asignar ejecutivo», sí se puede.
+const _ESTADOS_NO_REASIGNABLES = new Set(['enviando_docs', 'por_evaluar', 'en_evaluacion', 'aprobado', 'cotizacion_enviada', 'compra'])
+
 async function accionMasiva(tipo, valor) {
   const ids = [..._seleccionLeads]
   if (!ids.length) return
@@ -2436,17 +2439,25 @@ async function accionMasiva(tipo, valor) {
     cambio = { archivado: true }
     texto = 'descartar (podrás restaurarlos desde «Descartados»)'
   } else return
-  if (!confirm(`¿${texto.charAt(0).toUpperCase() + texto.slice(1)} a ${ids.length} ${ids.length === 1 ? 'cliente' : 'clientes'}?`)) return
+  let destinos = ids
+  if (tipo === 'asignar') {                    // en proceso avanzado o ya compraron: no se mueven en bloque (el servidor también lo exige, con ?masivo=1)
+    destinos = ids.filter(id => !_ESTADOS_NO_REASIGNABLES.has(clientes.find(x => x.id === id)?.estado_gestion))
+    if (!destinos.length) { toast('⚠️ Ninguno se puede asignar en bloque: están en proceso avanzado o ya compraron. Usa «Asignar ejecutivo» de a uno.', 'error'); return }
+  }
+  const protegidos = ids.length - destinos.length
+  const avisoProtegidos = protegidos ? `\n\nNo se ${protegidos === 1 ? 'moverá 1 que está' : `moverán ${protegidos} que están`} en proceso avanzado o ya ${protegidos === 1 ? 'compró' : 'compraron'}.` : ''
+  if (!confirm(`¿${texto.charAt(0).toUpperCase() + texto.slice(1)} a ${destinos.length} ${destinos.length === 1 ? 'cliente' : 'clientes'}?${avisoProtegidos}`)) return
   let ok = 0, fallos = 0
-  for (const id of ids) {
+  for (const id of destinos) {
     try {
-      await api('PATCH', `/api/clientes/${id}`, cambio)
+      await api('PATCH', `/api/clientes/${id}${tipo === 'asignar' ? '?masivo=1' : ''}`, cambio)
       const c = clientes.find(x => x.id === id)
       if (c) Object.assign(c, cambio, 'estado_gestion' in cambio ? { estado_gestion_en: new Date().toISOString() } : {})
       ok++
     } catch (e) { fallos++ }
   }
-  toast(fallos ? `⚠️ ${ok} actualizados y ${fallos} con error` : `✅ ${ok} ${ok === 1 ? 'actualizado' : 'actualizados'}`, fallos ? 'error' : 'success')
+  const sinMover = protegidos ? ` · ${protegidos} sin mover por su estado` : ''
+  toast((fallos ? `⚠️ ${ok} actualizados y ${fallos} con error` : `✅ ${ok} ${ok === 1 ? 'actualizado' : 'actualizados'}`) + sinMover, fallos ? 'error' : 'success')
   _seleccionLeads.clear()
   if (tipo === 'descartar') await cargarClientes(true); else _repintarLeads()
 }

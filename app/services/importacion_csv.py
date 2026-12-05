@@ -18,6 +18,7 @@ from app.core.errors import mensaje_publico
 from app.core.utilidades import _norm_row, _norm_row_keys, _normalize_phone
 from app.services import duplicados as dup
 from app.services.carga_clientes import asignador
+from app.services.clientes_datos import ESTADOS_NO_REASIGNABLES
 from app.services.aviso_leads_nuevos import avisar as avisar_leads_nuevos
 from app.services.proyectos import _buscar_id_proyecto
 
@@ -216,8 +217,9 @@ async def importar_clientes_stream(*, text, delimiter, is_serviu, empresa_id, pr
                     v = veredictos.get(f["id"]) or {}
                     if f["id"] in ya_en_cola:
                         quedan.append("ya se reasignó en esta carga")
-                    elif v.get("compro"):
-                        quedan.append("ya compró: se queda con su ejecutivo")
+                    elif v.get("protegido"):
+                        quedan.append("ya compró: se queda con su ejecutivo" if v.get("estado") == "compra" else
+                                      f"está en «{ESTADOS_NO_REASIGNABLES.get(v.get('estado'), v.get('estado'))}»: se queda con su ejecutivo")
                     elif not v.get("reasignable"):
                         quedan.append("ya tiene ejecutivo y tuvo movimiento en los últimos 7 días" if v.get("dias_sin_cambios") is not None or v.get("ultimo_cambio") else
                                       ("no se pudo revisar su movimiento" if v.get("sin_datos") else "no se puede comprobar su último movimiento"))

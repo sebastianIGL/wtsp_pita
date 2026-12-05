@@ -1,15 +1,16 @@
 """Repartir entre ejecutivos clientes que YA están cargados (por ejemplo, los miles que quedaron a una sola persona en una carga).
 
-Solo administración. La pantalla manda los ids de los clientes elegidos (los que se ven en la Tabla con sus filtros) y el reparto ``[{usuario_id, cantidad}]``; los clientes
+Solo administración. Quien está en proceso avanzado o ya compró (``ESTADOS_NO_REASIGNABLES``) no se mueve: la revisión lo deja fuera y el guardado lo rechaza. La pantalla manda los ids de los clientes elegidos (los que se ven en la Tabla con sus filtros) y el reparto ``[{usuario_id, cantidad}]``; los clientes
 se asignan en bloques seguidos, en el orden de los ids, igual que en la carga. Cada bloque se guarda con una sola consulta por cada 100 clientes.
 """
 import asyncio
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from app.clients.supabase import _supabase_request
 from app.core.errors import AppError, mensaje_publico
 from app.services.carga_clientes import RECOMENDADO_POR_PERSONA, Reparto
+from app.services.clientes_datos import ESTADOS_NO_REASIGNABLES
 
 logger = logging.getLogger("wtsp_pita")
 
@@ -41,12 +42,12 @@ def _lotes(ids: List[int]) -> List[List[int]]:
 
 
 async def encontrar_clientes(ids: List[int]) -> Dict[int, Dict[str, Any]]:
-    """Esos clientes, por id, con su dueño actual y su proyecto. ``AppError`` 400 si alguno ya no existe."""
+    """Esos clientes, por id, con su dueño actual, su proyecto y su estado. ``AppError`` 400 si alguno ya no existe."""
     cupo = asyncio.Semaphore(_CONSULTAS_A_LA_VEZ)
 
     async def uno(lote: List[int]):
         async with cupo:
-            return await _supabase_request("GET", "/Cliente", params={"id": f"in.({','.join(str(i) for i in lote)})", "select": "id,usuario_id,proyecto_id"}) or []
+            return await _supabase_request("GET", "/Cliente", params={"id": f"in.({','.join(str(i) for i in lote)})", "select": "id,usuario_id,proyecto_id,estado_gestion"}) or []
     encontrados: Dict[int, Dict[str, Any]] = {}
     for filas in await asyncio.gather(*[uno(l) for l in _lotes(ids)]):
         for f in filas:
@@ -55,6 +56,24 @@ async def encontrar_clientes(ids: List[int]) -> Dict[int, Dict[str, Any]]:
     if faltan:
         raise AppError(f"{len(faltan)} de los clientes elegidos ya no existen. Actualiza la lista y vuelve a elegirlos.", 400)
     return encontrados
+
+
+def separar_protegidos(ids: List[int], clientes: Dict[int, Dict[str, Any]]) -> Tuple[List[int], List[Dict[str, Any]]]:
+    """``(ids que sí se pueden mover, en el mismo orden; protegidos contados por estado, en el orden de la lista)``."""
+    movibles = [i for i in ids if clientes[i].get("estado_gestion") not in ESTADOS_NO_REASIGNABLES]
+    cuenta: Dict[str, int] = {}
+    for i in ids:
+        estado = clientes[i].get("estado_gestion")
+        if estado in ESTADOS_NO_REASIGNABLES:
+            cuenta[estado] = cuenta.get(estado, 0) + 1
+    return movibles, [{"estado": e, "nombre": n, "cantidad": cuenta[e]} for e, n in ESTADOS_NO_REASIGNABLES.items() if e in cuenta]
+
+
+def mensaje_protegidos(protegidos: List[Dict[str, Any]]) -> str:
+    total = sum(p["cantidad"] for p in protegidos)
+    detalle = ", ".join(f"{p['nombre']} ({p['cantidad']})" for p in protegidos)
+    return (f"{total} de los elegidos {'está' if total == 1 else 'están'} en un estado que no se reasigna: {detalle}. "
+            "No se movió a nadie: cierra y vuelve a abrir «Repartir…».")
 
 
 def exige_confirmacion_reparto(reparto: Reparto) -> Optional[str]:

@@ -254,6 +254,11 @@ async def api_actualizar_cliente(cliente_id: int, request: Request):
                 denegado = await exigir_proyecto(perfil, nuevo_proyecto)
                 if denegado:
                     return denegado
+        if "usuario_id" in payload and request.query_params.get("masivo") == "1":     # «asignar» a varios: quien está en proceso avanzado o compró no se mueve en bloque
+            actual = await _supabase_request("GET", "/Cliente", params={"id": f"eq.{cliente_id}", "select": "estado_gestion", "limit": "1"}) or []
+            estado = actual[0].get("estado_gestion") if actual else None
+            if estado in cd.ESTADOS_NO_REASIGNABLES:
+                return Response(content=f"Está en «{cd.ESTADOS_NO_REASIGNABLES[estado]}»: no se reasigna en bloque. Usa «Asignar ejecutivo» en ese cliente.", status_code=409, media_type="text/plain")
         await _supabase_request("PATCH", "/Cliente",
             params={"id": f"eq.{cliente_id}"},
             json=payload,

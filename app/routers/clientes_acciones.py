@@ -23,7 +23,7 @@ from app.services.carga_clientes import RECOMENDADO_POR_PERSONA, contar_filas, e
 from app.services.importacion_csv import acceso_de, importar_clientes_stream
 from app.services import exportar_clientes as exportar
 from app.services.aviso_leads_nuevos import avisar as avisar_leads_nuevos
-from app.services.reparto_existentes import bloques, encontrar_clientes, exige_confirmacion_reparto, ids_del_cuerpo, reasignar
+from app.services.reparto_existentes import bloques, encontrar_clientes, exige_confirmacion_reparto, ids_del_cuerpo, mensaje_protegidos, reasignar, separar_protegidos
 from app.services.proyectos import obtener_proyecto_por_id
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, File, Form, Request, Response, UploadFile
@@ -94,7 +94,9 @@ async def api_analizar_reparto(request: Request):
     if not _solo_admin(perfil):
         return Response(content=_SOLO_ADMIN_REPARTO, status_code=403, media_type="text/plain")
     ids = ids_del_cuerpo(await _cuerpo_json(request))
-    filas = await encontrar_clientes(ids)
+    encontrados = await encontrar_clientes(ids)
+    movibles, protegidos = separar_protegidos(ids, encontrados)          # los que están en proceso avanzado o ya compraron no entran al reparto
+    filas = {i: encontrados[i] for i in movibles}
     proyectos = {str(f.get("proyecto_id")) for f in filas.values() if f.get("proyecto_id")}
     ejecutivos = await ejecutivos_disponibles(next(iter(proyectos)) if len(proyectos) == 1 else None)
     nombres = {e["id"]: e["nombre"] for e in ejecutivos}
@@ -102,9 +104,9 @@ async def api_analizar_reparto(request: Request):
     for f in filas.values():
         hoy[str(f.get("usuario_id") or "")] = hoy.get(str(f.get("usuario_id") or ""), 0) + 1
     return {
-        "total": len(ids), "se_cargan": len(ids), "duplicados": 0, "con_errores": 0, "errores": [], "por_proyecto": {}, "limite_recomendado": RECOMENDADO_POR_PERSONA,
+        "total": len(movibles), "se_cargan": len(movibles), "ids": movibles, "protegidos": protegidos, "duplicados": 0, "con_errores": 0, "errores": [], "por_proyecto": {}, "limite_recomendado": RECOMENDADO_POR_PERSONA,
         "actuales": [{"usuario_id": u or None, "nombre": nombres.get(u) or ("Sin asignar" if not u else "Otra persona"), "cantidad": n} for u, n in sorted(hoy.items(), key=lambda x: -x[1])],
-        "ejecutivos": ejecutivos, "recomendacion": recomendar(len(ids), len([e for e in ejecutivos if e["rol"] == "ejecutivo"]), verbo="repartirían"),
+        "ejecutivos": ejecutivos, "recomendacion": recomendar(len(movibles), len([e for e in ejecutivos if e["rol"] == "ejecutivo"]), verbo="repartirían"),
     }
 
 
@@ -123,7 +125,9 @@ async def api_repartir_clientes(request: Request):
     aviso = None if (request.query_params.get("confirmo") == "1" or cuerpo.get("confirmo") is True) else exige_confirmacion_reparto(reparto)
     if aviso:
         return Response(content=aviso, status_code=409, media_type="text/plain")
-    await encontrar_clientes(ids)
+    _, protegidos = separar_protegidos(ids, await encontrar_clientes(ids))          # alguien pudo avanzar de estado desde la revisión: no se mueve a nadie
+    if protegidos:
+        raise AppError(mensaje_protegidos(protegidos), 400)
     resultado = await reasignar(ids, reparto)
     if resultado.get("asignados"):
         asyncio.create_task(avisar_leads_nuevos(dict(resultado["asignados"]), perfil["id"]))      # «tienes N leads nuevos que puedes contactar»
