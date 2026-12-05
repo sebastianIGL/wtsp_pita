@@ -194,6 +194,8 @@ async def _enviar_email_evaluacion(
     bloque_codeudor = ""
     datos_codeudor = cod.para_mostrar(await cod.leer(cliente_id))
     if datos_codeudor:
+        fila_fa = ('<tr style="background:#f5f7fa;"><td style="padding:8px 12px;font-weight:bold;color:#555;">Institución</td><td style="padding:8px 12px;">Fuerzas Armadas</td></tr>'
+                   if datos_codeudor.get("fuerza_armada") else "")
         bloque_codeudor = f"""
       <h3 style="color:#1e3a5f;margin-top:24px;">Codeudor</h3>
       <table style="border-collapse:collapse;font-size:14px;width:100%;">
@@ -204,7 +206,7 @@ async def _enviar_email_evaluacion(
         <tr>
           <td style="padding:8px 12px;font-weight:bold;color:#555;">Relación con el cliente</td>
           <td style="padding:8px 12px;">{_esc(datos_codeudor["relacion"])}</td>
-        </tr>
+        </tr>{fila_fa}
       </table>"""
 
     bloque_nota = ""

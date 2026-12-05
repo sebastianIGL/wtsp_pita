@@ -2,6 +2,7 @@
 
 Se guarda dentro del prospecto del cliente (``Prospecto.datos["codeudor"]``), sin columnas nuevas. Los documentos del codeudor (cédula, AFP, liquidaciones, antigüedad e informe de deudas CMF) son
 documentos normales del cliente con tipo «…_complementador». Sin ``codeudor`` guardado, la evaluación va solo con el titular.
+Un codeudor de las Fuerzas Armadas (``fuerza_armada``) no lleva certificado de AFP ni de antigüedad: solo cédula, liquidaciones e informe CMF (igual que un titular de las Fuerzas Armadas).
 """
 import logging
 import re
@@ -44,7 +45,10 @@ def limpiar(crudo: Any) -> Optional[Dict[str, str]]:
     relacion = crudo.get("relacion")
     if relacion not in RELACIONES:
         raise AppError("Elige la relación del codeudor con el cliente.", 400)
-    return {"nombre": _texto(crudo.get("nombre"), "nombre"), "apellido": _texto(crudo.get("apellido"), "apellido"), "relacion": relacion}
+    limpio = {"nombre": _texto(crudo.get("nombre"), "nombre"), "apellido": _texto(crudo.get("apellido"), "apellido"), "relacion": relacion}
+    if crudo.get("fuerza_armada") is True:                      # solo se guarda cuando es de las Fuerzas Armadas
+        limpio["fuerza_armada"] = True
+    return limpio
 
 
 def para_mostrar(codeudor: Any) -> Optional[Dict[str, str]]:
@@ -54,7 +58,10 @@ def para_mostrar(codeudor: Any) -> Optional[Dict[str, str]]:
     nombre = " ".join(x for x in (str(codeudor.get("nombre") or "").strip(), str(codeudor.get("apellido") or "").strip()) if x)
     if not nombre:
         return None
-    return {"nombre": nombre, "relacion": RELACIONES.get(codeudor.get("relacion"), "—")}
+    vista = {"nombre": nombre, "relacion": RELACIONES.get(codeudor.get("relacion"), "—")}
+    if codeudor.get("fuerza_armada") is True:
+        vista["fuerza_armada"] = True
+    return vista
 
 
 async def leer(cliente_id: int) -> Optional[Dict[str, str]]:

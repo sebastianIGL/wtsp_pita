@@ -62,7 +62,14 @@ def _quiere_estacionamiento(v: Any) -> bool:
     return v is True or str(v).lower() in ("1", "true", "si", "sí")
 
 
-async def _armar(cliente_id: int, perfil: Dict[str, Any], con_estacionamiento: bool = False) -> Dict[str, Any]:
+def _opciones(fuente: Any) -> Dict[str, Any]:
+    """Lo que la persona eligió en la ventana (en la dirección o en el cuerpo): estacionamiento, descuento y tipo de cliente. ``AppError`` 400 si algo no sirve."""
+    return {"con_estacionamiento": _quiere_estacionamiento(fuente.get("estacionamiento")),
+            "descuento": cz.leer_descuento(fuente.get("descuento_tipo"), fuente.get("descuento_valor")),
+            "tipo_cliente": cz.leer_tipo_cliente(fuente.get("tipo_cliente"))}
+
+
+async def _armar(cliente_id: int, perfil: Dict[str, Any], con_estacionamiento: bool = False, descuento=None, tipo_cliente: Optional[str] = None) -> Dict[str, Any]:
     datos = await cz.cargar(cliente_id)
     uf = None
     try:
@@ -71,7 +78,7 @@ async def _armar(cliente_id: int, perfil: Dict[str, Any], con_estacionamiento: b
             uf = {"valor": hoy_uf[0], "fecha": hoy_uf[1].isoformat()}
     except Exception:
         logger.warning("Cotizar | no se pudo leer la UF del día: la cotización sale sin pesos")
-    return cz.armar(datos, perfil, uf, datetime.now(ZoneInfo("America/Santiago")).date(), con_estacionamiento)
+    return cz.armar(datos, perfil, uf, datetime.now(ZoneInfo("America/Santiago")).date(), con_estacionamiento, descuento, tipo_cliente)
 
 
 def ventana_abierta(ultimo_entrante_en: Optional[str], ahora: Optional[datetime] = None) -> bool:
@@ -114,13 +121,13 @@ async def api_ver_cotizacion(cliente_id: int, request: Request):
     if error:
         return error
     try:
-        cot = await _armar(cliente_id, perfil, _quiere_estacionamiento(request.query_params.get("estacionamiento")))
+        cot = await _armar(cliente_id, perfil, **_opciones(request.query_params))
         telefono = _normalize_phone(cot["cliente"].get("telefono") or "") or None
         prospecto = await _prospecto(telefono)
         abierta = ventana_abierta((prospecto or {}).get("ultimo_entrante_en"))
         wa = {"destino": telefono, "disponible": bool(telefono) and abierta,
               "motivo": None if (telefono and abierta) else (MSG_SIN_TELEFONO if not telefono else MSG_FUERA_DE_VENTANA)}
-        return {"cotizacion": cot, "resumen": cz.filas_resumen(cot), "otros": cz.otros_costos(cot), "archivo": cz.nombre_archivo(cot),
+        return {"tipos_cliente": [{"valor": k, "nombre": n, "documentos": d} for k, (n, d) in cz.DOCUMENTOS_POR_TIPO.items()], "cotizacion": cot, "resumen": cz.filas_resumen(cot), "otros": cz.otros_costos(cot), "archivo": cz.nombre_archivo(cot),
                 "canales": {"correo": {"destino": cot["cliente"].get("correo"), "disponible": True}, "whatsapp": wa}, "historial": await _historial(cliente_id)}
     except Exception as e:
         return Response(content=mensaje_publico(e, "api_ver_cotizacion"), status_code=e.status_code if isinstance(e, AppError) else 500, media_type="text/plain")
@@ -132,7 +139,7 @@ async def api_pdf_cotizacion(cliente_id: int, request: Request):
     if error:
         return error
     try:
-        cot = await _armar(cliente_id, perfil, _quiere_estacionamiento(request.query_params.get("estacionamiento")))
+        cot = await _armar(cliente_id, perfil, **_opciones(request.query_params))
         return Response(content=cz.generar_pdf(cot), media_type="application/pdf",
                         headers={"Content-Disposition": f'inline; filename="{cz.nombre_archivo(cot)}"', "Cache-Control": "no-store"})
     except Exception as e:
@@ -224,7 +231,7 @@ async def api_cotizar(cliente_id: int, request: Request):
         if "correo" in canales and not _CORREO.match(correo):
             return Response(content="Escribe un correo válido para enviar la cotización.", status_code=400, media_type="text/plain")
 
-        cot = await _armar(cliente_id, perfil, _quiere_estacionamiento(body.get("estacionamiento")))
+        cot = await _armar(cliente_id, perfil, **_opciones(body))
         pdf = cz.generar_pdf(cot)
         resultados: Dict[str, Dict[str, Any]] = {}
         if "correo" in canales:

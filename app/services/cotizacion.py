@@ -12,7 +12,7 @@ from pathlib import Path
 import re
 import unicodedata
 from datetime import date
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from xml.sax.saxutils import escape as _xml
 
 from app.clients.supabase import _supabase_request
@@ -27,6 +27,15 @@ DESCARGO = ("Cotización referencial. Los valores están en UF y los montos en p
             "a la aprobación del subsidio y a la disponibilidad de la vivienda; no constituyen una promesa de compraventa ni una oferta de crédito.")
 MAX_CAPTION_WHATSAPP = 1024
 ASUNTO_MAX = 150
+
+# Documentos que se le piden al cliente según su tipo (salen en el correo, el WhatsApp y el PDF). Los mismos que ya usan la evaluación y el bot: se cambian solo aquí.
+_CEDULA, _LIQUIDACIONES, _AFP, _CMF = "Cédula de identidad (ambos lados)", "Últimas 6 liquidaciones de sueldo", "Certificado de cotizaciones AFP (últimas 12)", "Informe de deudas CMF"
+DOCUMENTOS_POR_TIPO: Dict[str, Tuple[str, List[str]]] = {
+    "dependiente": ("Dependiente", [_CEDULA, _LIQUIDACIONES, _AFP, _CMF]),
+    "independiente": ("Independiente", [_CEDULA, _LIQUIDACIONES, _AFP, "Carpeta tributaria del SII", "Declaración anual de impuestos", _CMF]),
+    "fuerza_armada": ("Fuerzas Armadas", [_CEDULA, _LIQUIDACIONES, _CMF]),
+}
+DESCUENTOS = ("uf", "pct")
 
 
 # ── Formato ───────────────────────────────────────────────────────────────────
@@ -98,10 +107,38 @@ def _positivo(v: Any) -> Optional[float]:
     return n if n is not None and n > 0 else None
 
 
-def armar(datos: Dict[str, Any], usuario: Optional[Dict[str, Any]], uf: Optional[Dict[str, Any]], hoy: date, con_estacionamiento: bool = False) -> Dict[str, Any]:
+def leer_descuento(tipo: Any, valor: Any) -> Optional[Tuple[str, float]]:
+    """El descuento que escribió la persona: ``("uf"|"pct", número)`` o ``None`` si no puso ninguno. ``AppError`` 400 si no sirve."""
+    texto = str(valor if valor is not None else "").strip().replace(",", ".")
+    if texto in ("", "0"):
+        return None
+    if tipo not in DESCUENTOS:
+        raise AppError("Elige si el descuento es en UF o en porcentaje.", 400)
+    n = fp._a_numero(texto)
+    if n is None or not 0 <= n < 1_000_000:
+        raise AppError("El descuento debe ser un número mayor que cero.", 400)
+    if n == 0:
+        return None
+    if tipo == "pct" and n >= 100:
+        raise AppError("El descuento en porcentaje debe ser menor que 100.", 400)
+    return tipo, n
+
+
+def leer_tipo_cliente(valor: Any) -> Optional[str]:
+    """El tipo de cliente elegido (define qué documentos se le piden), o ``None`` si no se indicó. ``AppError`` 400 si no es de la lista."""
+    if valor in (None, ""):
+        return None
+    if valor not in DOCUMENTOS_POR_TIPO:
+        raise AppError("Elige el tipo de cliente de la lista.", 400)
+    return valor
+
+
+def armar(datos: Dict[str, Any], usuario: Optional[Dict[str, Any]], uf: Optional[Dict[str, Any]], hoy: date, con_estacionamiento: bool = False,
+          descuento: Optional[Tuple[str, float]] = None, tipo_cliente: Optional[str] = None) -> Dict[str, Any]:
     """La cotización lista para mostrar, enviar y guardar. Si falta algo imprescindible lanza ``AppError`` con el mensaje para la persona.
     ``con_estacionamiento``: la persona eligió agregarlo (solo cuenta si el proyecto tiene valor de estacionamiento); si el proyecto lo exige, va siempre. Con estacionamiento el valor final es
-    vivienda + estacionamiento y el crédito se calcula sobre ese valor."""
+    vivienda + estacionamiento y el crédito se calcula sobre ese valor.
+    ``descuento`` (oferta que pone el ejecutivo, de ``leer_descuento``): rebaja el valor de la vivienda, no el estacionamiento. ``tipo_cliente``: agrega la lista de documentos que se le piden."""
     c, p, et = datos["cliente"], datos.get("proyecto") or {}, datos.get("et")
     if not et or not (et.get("Tipologia") or {}):
         raise AppError("El cliente no tiene tipología y etapa asignadas. Edítalo y elige la tipología y la etapa antes de cotizar.", 400)
@@ -115,7 +152,13 @@ def armar(datos: Dict[str, Any], usuario: Optional[Dict[str, Any]], uf: Optional
     estac = _positivo(p.get("valor_estacionamiento_uf"))
     obligatorio = bool(p.get("estacionamiento_obligatorio"))
     incluye_estac = bool(estac) and (obligatorio or bool(con_estacionamiento))
-    valor_final = valor + (estac if incluye_estac else 0.0)
+    rebaja = None
+    if descuento:
+        rebaja = round(valor * descuento[1] / 100.0, 2) if descuento[0] == "pct" else float(descuento[1])
+        if rebaja >= valor:
+            raise AppError(f"El descuento no puede ser igual o mayor al valor de la vivienda ({fmt_uf(valor)}).", 400)
+    valor_venta = valor - (rebaja or 0.0)
+    valor_final = valor_venta + (estac if incluye_estac else 0.0)
     pie = None if ahorro is None else ahorro + (subsidio or 0.0)
     credito = None if pie is None else max(0.0, valor_final - pie)
     minimo = _positivo(p.get("ahorro_minimo_uf"))
@@ -126,7 +169,7 @@ def armar(datos: Dict[str, Any], usuario: Optional[Dict[str, Any]], uf: Optional
         avisos.append("Esta cotización no incluye subsidio: la inmobiliaria no informa un monto para esta tipología.")
     if ahorro is None:
         avisos.append("No hay ahorro registrado para este cliente: no se calculan el pie ni el crédito.")
-    nota_pie = sn.texto_pie(p, valor) if sn.es_semi(p) else None
+    nota_pie = sn.texto_pie(p, valor_venta) if sn.es_semi(p) else None
     if nota_pie:
         avisos.append(nota_pie)                          # en una semi-nueva el pie no es todo al contado: no se dice «faltarían X»
     elif falta:
@@ -138,7 +181,7 @@ def armar(datos: Dict[str, Any], usuario: Optional[Dict[str, Any]], uf: Optional
         ufv = {"valor": float(uf["valor"]), "fecha": str(uf.get("fecha") or "")}
     dorm, banos = tip.get("dormitorios"), tip.get("banos")
     detalle_tip = " · ".join(x for x in (f"{dorm} dormitorio{'s' if str(dorm) != '1' else ''}" if dorm not in (None, "") else "", f"{banos} baño{'s' if str(banos) != '1' else ''}" if banos not in (None, "") else "") if x)
-    return {
+    cot = {
         "emitida": hoy.isoformat(),
         "cliente": {"nombre": _limpio(c.get("Contacto")) or "Cliente", "rut": _limpio(c.get("Rut"), 20) or None, "correo": _limpio(c.get("Correo") or c.get("email"), 120) or None,
                     "telefono": _limpio(c.get("Telefono"), 30) or None},
@@ -155,6 +198,17 @@ def armar(datos: Dict[str, Any], usuario: Optional[Dict[str, Any]], uf: Optional
         "avisos": avisos,
         "renta": datos.get("renta"),
     }
+    if rebaja:
+        cot["montos"].update(descuento_uf=rebaja, descuento_pct=descuento[1] if descuento[0] == "pct" else None, valor_con_descuento_uf=valor_venta)
+    if tipo_cliente:
+        nombre_tipo, lista = DOCUMENTOS_POR_TIPO[tipo_cliente]
+        cot["documentos"] = {"tipo": tipo_cliente, "nombre": nombre_tipo, "lista": list(lista)}
+    return cot
+
+
+def rotulo_descuento(m: Dict[str, Any]) -> str:
+    pct = m.get("descuento_pct")
+    return "Descuento de oferta" + (f" ({fmt_uf(pct)[:-3]} %)" if pct else "")
 
 
 def filas_resumen(cot: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -167,7 +221,8 @@ def filas_resumen(cot: Dict[str, Any]) -> List[Dict[str, Any]]:
         pesos = clp_aprox(valor, ufv)
         return {"rotulo": rotulo, "uf": signo + fmt_uf(valor), "pesos": signo + fmt_clp(pesos) if pesos is not None else None, "destacada": destacada}
     con = bool(m.get("con_estacionamiento") and m.get("estacionamiento_uf"))          # las cotizaciones guardadas antes de este cambio no traen la clave: salen como siempre
-    filas = [fila("Valor de la vivienda", m["valor_uf"]), fila("Subsidio", m["subsidio_uf"], signo="– "), fila("Ahorro del cliente", m["ahorro_uf"], signo="– "),
+    rebaja = ([fila(rotulo_descuento(m), m["descuento_uf"], signo="– "), fila("Valor con descuento", m.get("valor_con_descuento_uf"), destacada=True)] if m.get("descuento_uf") else [])
+    filas = [fila("Valor de la vivienda", m["valor_uf"]), *rebaja, fila("Subsidio", m["subsidio_uf"], signo="– "), fila("Ahorro del cliente", m["ahorro_uf"], signo="– "),
              fila("Pie (ahorro + subsidio)", m["pie_uf"], destacada=True), fila("Crédito hipotecario estimado" + (" (incluye estacionamiento)" if con else ""), m["credito_uf"], destacada=True)]
     if con:                                                                           # el estacionamiento va al final del desglose, con el valor final que ya lo incluye
         filas += [fila("Estacionamiento", m["estacionamiento_uf"], signo="+ "), fila("Valor final con estacionamiento", m.get("valor_final_uf"), destacada=True)]
@@ -207,6 +262,14 @@ def _h(t: Any) -> str:
     return _xml(str(t), {'"': "&quot;"})
 
 
+def _html_documentos(cot: Dict[str, Any]) -> str:
+    d = cot.get("documentos")
+    if not d:
+        return ""
+    return ('<h3 style="color:#1e3a5f;font-size:15px;margin:18px 0 6px;">Documentos que necesitamos para tu evaluación</h3>'
+            f'<ul style="font-size:14px;color:#222;margin:0;padding-left:18px;">{"".join(f"<li>{_h(x)}</li>" for x in d["lista"])}</ul>')
+
+
 def html_correo(cot: Dict[str, Any]) -> str:
     """Cuerpo del correo (todo dato que viene de fuera se escapa). El detalle va en el PDF adjunto."""
     e, p = cot["ejecutivo"], cot["proyecto"]
@@ -226,6 +289,7 @@ def html_correo(cot: Dict[str, Any]) -> str:
       <table style="width:100%;border-collapse:collapse;border:1px solid #e3e8ef;font-size:14px;">{filas}</table>
       {f'<ul style="font-size:13px;color:#444;margin:12px 0 0;padding-left:18px;">{extras}</ul>' if extras else ''}
       {f'<ul style="font-size:12px;color:#8a5a00;margin:12px 0 0;padding-left:18px;">{avisos}</ul>' if avisos else ''}
+      {_html_documentos(cot)}
       <p style="font-size:12px;color:#777;margin:16px 0 0;">{_h(DESCARGO)}</p>
       {f'<p style="margin:18px 0 0;font-size:14px;">Quedo atento/a a tus consultas.<br><br>{firma}</p>' if firma else ''}
     </div>"""
@@ -239,6 +303,8 @@ def texto_whatsapp(cot: Dict[str, Any]) -> str:
     quien = f"Soy {e['nombre']}" if e.get("nombre") else "Te escribo"
     lineas = [f"Hola {cot['cliente']['nombre']} 👋 {quien}. Te envío la cotización de {_linea_vivienda(cot)} en {cot['proyecto']['nombre']}.", "",
               f"• Valor: {fmt_uf(m['valor_uf'])}"]
+    if m.get("descuento_uf"):
+        lineas += [f"• {rotulo_descuento(m)}: – {fmt_uf(m['descuento_uf'])}", f"• Valor con descuento: {fmt_uf(m['valor_con_descuento_uf'])}"]
     if m.get("con_estacionamiento") and m.get("estacionamiento_uf"):
         lineas.append(f"• Estacionamiento: + {fmt_uf(m['estacionamiento_uf'])}")
         lineas.append(f"• Valor final con estacionamiento: {fmt_uf(m['valor_final_uf'])}")
@@ -250,6 +316,8 @@ def texto_whatsapp(cot: Dict[str, Any]) -> str:
         lineas.append(f"• Pie (ahorro + subsidio): {fmt_uf(m['pie_uf'])}")
     if m.get("credito_uf") is not None:
         lineas.append(f"• Crédito estimado: {fmt_uf(m['credito_uf'])}")
+    if cot.get("documentos"):
+        lineas += ["", "Para tu evaluación necesitamos:"] + [f"• {x}" for x in cot["documentos"]["lista"]]
     lineas += ["", "Valores referenciales, sujetos a evaluación del banco y a disponibilidad. Cualquier duda, escríbeme por aquí."]
     texto = "\n".join(lineas)
     return texto if len(texto) <= MAX_CAPTION_WHATSAPP else texto[:MAX_CAPTION_WHATSAPP - 1].rstrip() + "…"
@@ -284,7 +352,9 @@ def generar_pdf(cot: Dict[str, Any]) -> bytes:
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
     arriendo = cot.get("renta")                       # las cotizaciones guardadas antes de este cambio no traen la clave
-    relleno, antes_seccion = (3, 7) if arriendo else (5, 12)      # con el arriendo se aprietan un poco los espacios para seguir en una hoja
+    documentos = cot.get("documentos")
+    apretado = bool(arriendo or documentos or cot["montos"].get("descuento_uf"))
+    relleno, antes_seccion = ((2, 6) if documentos else (3, 7)) if apretado else (5, 12)      # con más contenido se aprietan un poco los espacios para seguir en una hoja
     azul, gris, tenue = colors.HexColor("#1e3a5f"), colors.HexColor("#5b6472"), colors.HexColor("#e8f0fe")
     base = ParagraphStyle("base", fontName="Helvetica", fontSize=10, leading=13, textColor=colors.HexColor("#222222"))
     chico = ParagraphStyle("chico", parent=base, fontSize=8, leading=10.5, textColor=gris, leftIndent=4)
@@ -354,11 +424,20 @@ def generar_pdf(cot: Dict[str, Any]) -> bytes:
         historia.append(P("A tener en cuenta", seccion))
         historia += [P(f"• {a}", ParagraphStyle("aviso", parent=base, leftIndent=4)) for a in cot["avisos"]]
 
+    if documentos:
+        historia.append(P("Documentos para tu evaluación", seccion))
+        lista = documentos["lista"]
+        mitad = (len(lista) + 1) // 2                    # en dos columnas: ocupa la mitad de alto
+        filas_doc = [[P(f"• {lista[i]}"), P(f"• {lista[i + mitad]}") if i + mitad < len(lista) else P("")] for i in range(mitad)]
+        columnas = Table(filas_doc, colWidths=[ancho * 0.5, ancho * 0.5])
+        columnas.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 1), ("LEFTPADDING", (0, 0), (-1, -1), 4)]))
+        historia.append(columnas)
+
     contacto = [x for x in (e.get("nombre"), e.get("celular"), e.get("correo")) if x]
     if contacto:
         historia.append(P("Tu ejecutivo/a", seccion))
         historia.append(P(" · ".join(contacto), ParagraphStyle("contacto", parent=base, leftIndent=4)))
-    historia += [Spacer(1, 14), P(DESCARGO, chico)]
+    historia += [Spacer(1, 6 if documentos else 14), P(DESCARGO, chico)]
 
     def pie(canvas, doc):
         canvas.saveState()
