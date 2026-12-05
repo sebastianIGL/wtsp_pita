@@ -530,6 +530,30 @@ CREATE INDEX idx_log_correos_created_at   ON public.log_correos(created_at DESC)
 CREATE INDEX idx_log_correos_destinatario ON public.log_correos(destinatario);
 CREATE INDEX idx_log_correos_estado       ON public.log_correos(estado);
 
+-- Registro de asignaciones de clientes (SQL migraciones/2026-12-03_log_asignacion_clientes.sql). Lo escribe el disparador cliente_log_asignacion.
+create table if not exists public."LogAsignacionCliente" (
+  id                  bigserial primary key,
+  creado_en           timestamptz not null default now(),
+  cliente_id          bigint not null,        -- sin llave foránea a propósito: el registro se conserva aunque se borre el cliente o el ejecutivo
+  rut                 text,
+  estado              text not null check (estado in ('nuevo', 'reasignado')),      -- estado propio de este registro
+  origen_id           uuid,
+  origen              text,                   -- ejecutivo que lo tenía (vacío: nadie)
+  destino_id          uuid,
+  destino             text,                   -- ejecutivo que lo recibe (vacío: quedó sin asignar)
+  estado_gestion      text,                   -- en «reasignado»: el que tenía ANTES del cambio
+  estado_cliente      text,                   -- Cliente.estado_crm (en «reasignado», el de antes)
+  primer_wtsp_en      timestamptz,            -- estas tres columnas son para poder deshacer
+  proyecto_id         uuid,
+  etapa_tipologia_id  int
+);
+create index if not exists log_asignacion_cliente_por_cliente on public."LogAsignacionCliente" (cliente_id, creado_en desc);
+create index if not exists log_asignacion_cliente_por_fecha   on public."LogAsignacionCliente" (creado_en desc);
+
+-- Cerrada al público (tiene RUT): solo el servidor (clave de servicio) y el panel de Supabase.
+alter table public."LogAsignacionCliente" enable row level security;
+revoke all on public."LogAsignacionCliente" from anon, authenticated;
+
 -- ── Newsletter y progreso de usuario — plataforma pública QueSubsidio.cl ──
 CREATE TABLE public.newsletter (
   id        bigserial PRIMARY KEY,
@@ -564,6 +588,43 @@ begin
 end $$;
 CREATE TRIGGER cliente_estado_gestion_en BEFORE INSERT OR UPDATE OF estado_gestion ON public."Cliente"
   FOR EACH ROW EXECUTE FUNCTION cliente_marca_estado_gestion();
+
+-- Anota quién tenía a cada cliente, a quién pasó y cómo estaba antes del cambio.
+create or replace function public.cliente_log_asignacion() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  foto      public."Cliente"%rowtype;   -- cómo estaba el cliente (en uno nuevo, cómo nace)
+  tipo      text;
+  v_origen  uuid;
+begin
+  if tg_op = 'INSERT' then
+    foto := new;  tipo := 'nuevo';  v_origen := null;
+  else
+    if new.usuario_id is not distinct from old.usuario_id then
+      return null;                      -- mismo ejecutivo: no hay nada que anotar
+    end if;
+    foto := old;  tipo := 'reasignado';  v_origen := old.usuario_id;
+  end if;
+
+  insert into public."LogAsignacionCliente"
+    (cliente_id, rut, estado, origen_id, origen, destino_id, destino, estado_gestion, estado_cliente, primer_wtsp_en, proyecto_id, etapa_tipologia_id)
+  values
+    (new.id, nullif(foto."Rut", ''), tipo,
+     v_origen,       (select u.nombre from public."Usuario" u where u.id = v_origen),
+     new.usuario_id, (select u.nombre from public."Usuario" u where u.id = new.usuario_id),
+     foto.estado_gestion, foto.estado_crm, foto.primer_wtsp_en, foto.proyecto_id, foto.etapa_tipologia_id);
+  return null;
+exception when others then
+  if tg_op = 'INSERT' then
+    raise warning 'LogAsignacionCliente: no se pudo anotar el cliente nuevo %: %', new.id, sqlerrm;
+    return null;
+  end if;
+  raise;
+end $$;
+
+drop trigger if exists cliente_log_asignacion on public."Cliente";
+create trigger cliente_log_asignacion after insert or update of usuario_id on public."Cliente"
+  for each row execute function public.cliente_log_asignacion();
 
 CREATE OR REPLACE FUNCTION public.perfiles_touch_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
