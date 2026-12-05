@@ -554,6 +554,20 @@ create index if not exists log_asignacion_cliente_por_fecha   on public."LogAsig
 alter table public."LogAsignacionCliente" enable row level security;
 revoke all on public."LogAsignacionCliente" from anon, authenticated;
 
+-- Comisión del vendedor por proyecto (SQL migraciones/2026-12-05_comision_vendedor.sql).
+create table if not exists public."ComisionVendedor" (
+  proyecto_id      uuid primary key references public."Proyecto"(id) on delete cascade,
+  tipo             text not null check (tipo in ('pct', 'uf')),
+  valor            numeric not null check (valor > 0),
+  actualizado_en   timestamptz not null default now(),
+  actualizado_por  text,
+  check (tipo <> 'pct' or valor <= 100)
+);
+
+-- Cerrada al público: solo el servidor (clave de servicio) puede leerla o escribirla.
+alter table public."ComisionVendedor" enable row level security;
+revoke all on public."ComisionVendedor" from anon, authenticated;
+
 -- ── Newsletter y progreso de usuario — plataforma pública QueSubsidio.cl ──
 CREATE TABLE public.newsletter (
   id        bigserial PRIMARY KEY,

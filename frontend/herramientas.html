@@ -83,6 +83,7 @@
       <button type="button" id="tab-credito" onclick="mostrarHerramienta('credito')" class="w-full text-left flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition bg-violet-600 text-white">Simulador de crédito</button>
       <button type="button" id="tab-ds1" onclick="mostrarHerramienta('ds1')" class="w-full text-left flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition sidebar-text hover:text-violet-400">Subsidio DS1 (tramos 2 y 3)</button>
       <button type="button" id="tab-comisiones" onclick="mostrarHerramienta('comisiones')" class="w-full text-left flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition sidebar-text hover:text-violet-400">Calculadora de comisiones</button>
+      <button type="button" id="tab-vendedores" onclick="mostrarHerramienta('vendedores')" class="hidden w-full text-left flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition sidebar-text hover:text-violet-400">Comisiones de vendedores</button>
     </nav>
     <div class="px-4 py-3 header-border border-t space-y-2.5">
       <a href="/panel" class="w-full text-xs px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-medium transition text-center block">Panel Comercial</a>
@@ -188,6 +189,28 @@
     </div>
   </section>
 
+  <!-- ═══════════ COMISIONES DE VENDEDORES (solo owner y administradores) ═══════════ -->
+  <section id="herr-vendedores" class="hidden">
+    <h1 class="text-2xl font-bold val-text mb-1">Comisiones de vendedores</h1>
+    <p class="text-sm sidebar-text mb-5"><b>Ganado</b> son los clientes en «Compra». <b>Proyección</b> es lo que se ganaría si se concretan los que están en «Aprobado» y «En evaluación»: se muestra aparte y no se suma. La venta cuenta para quien tiene hoy al cliente, con el valor de lista de su tipología.</p>
+    <div id="v-estado" class="sidebar-text text-sm" role="status">Cargando…</div>
+    <div id="v-contenido" class="hidden">
+      <div class="glass hr-card"><div class="hr-grid">
+        <div><label for="v-mes">Ganado en</label><select id="v-mes" onchange="cargarVendedores()"></select></div>
+        <div><label for="v-uf">Valor UF ($)</label><input id="v-uf" type="number" min="0" step="any" inputmode="decimal" oninput="dibujarVendedores()"></div>
+      </div></div>
+      <div class="glass hr-card" style="overflow-x:auto"><h3>Por vendedor</h3><div id="v-tabla"></div></div>
+      <div class="glass hr-card" style="overflow-x:auto"><h3>Comisión de cada proyecto</h3>
+        <p class="hr-sub" style="margin-top:0">Escribe la comisión como porcentaje del valor de la vivienda o como monto fijo en UF. Mientras un proyecto no la tenga, sus clientes aparecen «por confirmar» y no se suman. Para volver a dejarlo por confirmar, borra el número y guarda.</p>
+        <div class="flex gap-3 flex-wrap items-center mb-3">
+          <input id="v-buscar" type="search" placeholder="Buscar proyecto…" aria-label="Buscar proyecto" autocomplete="off" oninput="dibujarProyectosComision()" style="max-width:22rem">
+          <label class="flex items-center gap-2 text-sm val-text cursor-pointer"><input id="v-todos" type="checkbox" onchange="dibujarProyectosComision()" style="width:auto"> Mostrar también proyectos sin clientes en estas etapas</label>
+        </div>
+        <div id="v-proyectos"></div>
+      </div>
+    </div>
+  </section>
+
   </main>
 </div>
 
@@ -221,7 +244,7 @@
 
   // ── Pestañas ─────────────────────────────────────────────
   function mostrarHerramienta(k) {
-    for (const t of ['credito', 'ds1', 'comisiones']) {
+    for (const t of ['credito', 'ds1', 'comisiones', 'vendedores']) {
       document.getElementById('herr-' + t).classList.toggle('hidden', t !== k)
       const b = document.getElementById('tab-' + t)
       b.classList.toggle('bg-violet-600', t === k); b.classList.toggle('text-white', t === k); b.classList.toggle('sidebar-text', t !== k)
@@ -384,6 +407,63 @@
     et.innerHTML = _precioElegido(p) ? `Valor del plan: ${esc(fUF(p.ticket_uf, 0))} · <button type="button" data-limpiar="${esc(clave)}" style="text-decoration:underline;background:none;border:none;color:inherit;cursor:pointer;padding:0">volver al valor del plan</button>` : 'Valor referencial del plan'
   }
 
+  // ── Comisiones de vendedores (solo owner y administradores; el servidor también lo exige) ──
+  const ETAPAS_V = [['compra', 'Ganado (Compra)'], ['aprobado', 'Proyección: Aprobado'], ['en_evaluacion', 'Proyección: En evaluación']]
+  const MESES_V = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+  let _vend = null
+  const _ufV = () => { const v = parseFloat(String(document.getElementById('v-uf').value).replace(',', '.')); return Number.isFinite(v) && v > 0 ? v : null }
+  const _montoV = uf => { const peso = _ufV(); return `${nf(2).format(uf)} UF${peso ? `<span class="sidebar-text" style="display:block;font-size:.7rem">aprox. ${fCLP(uf * peso)}</span>` : ''}` }
+  const _cajaV = c => !c.clientes ? '<span class="sidebar-text">—</span>' : `<b>${_montoV(c.comision_uf)}</b><span class="sidebar-text" style="display:block;font-size:.7rem">${c.clientes} cliente${c.clientes === 1 ? '' : 's'}${c.por_confirmar ? ` · ${c.por_confirmar} por confirmar` : ''}</span>`
+  function dibujarVendedores() {
+    if (!_vend) return
+    const filas = _vend.vendedores.map(v => `<tr><td style="text-align:left"><b>${esc(v.nombre)}</b>
+        <details><summary class="sidebar-text" style="cursor:pointer;font-size:.72rem">Ver clientes</summary><ul style="font-size:.75rem;margin:.25rem 0 0;padding-left:1rem;max-width:26rem">${v.detalle.map(d => `<li>${esc(d.cliente)} · ${esc(d.proyecto)}${d.tipologia ? ' · ' + esc(d.tipologia) : ''} · ${esc(ETAPAS_V.find(e => e[0] === d.etapa)[1].replace('Proyección: ', '').replace('Ganado (Compra)', 'Compra'))}: ${d.comision_uf == null ? `<i>${esc(d.motivo)}</i>` : `<b>${nf(2).format(d.comision_uf)} UF</b>`}</li>`).join('')}</ul></details></td>
+        ${ETAPAS_V.map(([k]) => `<td>${_cajaV(v.etapas[k])}</td>`).join('')}</tr>`).join('')
+    document.getElementById('v-tabla').innerHTML = _vend.vendedores.length ? `<table class="hr-tabla" style="min-width:640px"><thead><tr><th>Vendedor</th>${ETAPAS_V.map(e => `<th>${e[1]}</th>`).join('')}</tr></thead><tbody>${filas}</tbody>
+      <tfoot><tr><td style="text-align:left"><b>Total</b></td>${ETAPAS_V.map(([k]) => `<td>${_cajaV(_vend.totales[k])}</td>`).join('')}</tr></tfoot></table>` : '<p class="sidebar-text text-sm">No hay clientes en «Compra», «Aprobado» ni «En evaluación».</p>'
+  }
+  function dibujarProyectosComision() {
+    if (!_vend) return
+    const q = document.getElementById('v-buscar').value.trim().toLowerCase(), todos = document.getElementById('v-todos').checked
+    const lista = _vend.proyectos.filter(p => (q ? p.nombre.toLowerCase().includes(q) : (todos || p.clientes > 0 || p.valor != null)))
+    const visibles = lista.slice(0, 60)
+    document.getElementById('v-proyectos').innerHTML = visibles.length ? `<table class="hr-tabla" style="min-width:620px"><thead><tr><th>Proyecto</th><th>Clientes</th><th>Comisión</th><th>En</th><th></th><th>Estado</th></tr></thead><tbody>${visibles.map(p => `
+      <tr data-proyecto="${esc(p.proyecto_id)}"><td style="text-align:left">${esc(p.nombre)}</td><td>${p.clientes}</td>
+        <td><input type="number" min="0" step="any" inputmode="decimal" data-campo="valor" value="${p.valor == null ? '' : esc(p.valor)}" aria-label="Comisión de ${esc(p.nombre)}" style="width:6rem;text-align:right"></td>
+        <td><select data-campo="tipo" aria-label="La comisión de ${esc(p.nombre)} es en"><option value="pct"${p.tipo === 'uf' ? '' : ' selected'}>%</option><option value="uf"${p.tipo === 'uf' ? ' selected' : ''}>UF</option></select></td>
+        <td><button type="button" data-guardar class="text-xs px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-medium">Guardar</button></td>
+        <td style="font-size:.72rem">${p.valor == null ? '<b style="color:#d97706">Por confirmar</b>' : `Confirmada${p.actualizado_por ? ' por ' + esc(p.actualizado_por) : ''}`}</td></tr>`).join('')}</tbody></table>${lista.length > visibles.length ? `<p class="hr-sub">Se muestran ${visibles.length} de ${lista.length}: usa el buscador para encontrar los demás.</p>` : ''}`
+      : '<p class="sidebar-text text-sm">No hay proyectos que coincidan.</p>'
+  }
+  async function cargarVendedores() {
+    const estado = document.getElementById('v-estado'), mes = document.getElementById('v-mes').value
+    try {
+      const res = await fetch('/api/comisiones/vendedores' + (mes ? `?mes=${encodeURIComponent(mes)}` : ''), { headers: { Authorization: `Bearer ${_token}` } })
+      if (!res.ok) throw new Error(await res.text())
+      const d = await res.json()
+      if (!d.disponible) { estado.textContent = 'Todavía falta preparar la base de datos para las comisiones por proyecto.'; estado.classList.remove('hidden'); return }
+      _vend = d
+      const sel = document.getElementById('v-mes')
+      sel.innerHTML = '<option value="">Todas las ventas</option>' + d.meses.map(m => `<option value="${esc(m)}">${esc(MESES_V[Number(m.slice(5)) - 1] + ' ' + m.slice(0, 4))}</option>`).join('')
+      sel.value = d.mes || ''
+      estado.classList.add('hidden'); document.getElementById('v-contenido').classList.remove('hidden')
+      dibujarVendedores(); dibujarProyectosComision()
+    } catch (e) { estado.textContent = 'No se pudieron cargar las comisiones: ' + (e.message || 'error'); estado.classList.remove('hidden') }
+  }
+  async function guardarComisionProyecto(fila, boton) {
+    const campo = fila.querySelector('[data-campo="valor"]'), tipo = fila.querySelector('[data-campo="tipo"]').value
+    boton.disabled = true; boton.textContent = 'Guardando…'
+    try {
+      const res = await fetch(`/api/comisiones/vendedores/proyectos/${encodeURIComponent(fila.dataset.proyecto)}`, { method: 'PUT', headers: { Authorization: `Bearer ${_token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo, valor: campo.value }) })
+      if (!res.ok) throw new Error(await res.text())
+      await cargarVendedores()
+    } catch (e) { boton.disabled = false; boton.textContent = 'Guardar'; fila.lastElementChild.innerHTML = `<span style="color:#ef4444">${esc(e.message || 'No se pudo guardar')}</span>` }
+  }
+  document.getElementById('v-proyectos').addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-guardar]')
+    if (b) guardarComisionProyecto(b.closest('tr'), b)
+  })
+
   // ── Arranque ─────────────────────────────────────────────
   function primerDiaDelMesSiguiente() { const d = new Date(), m = new Date(d.getFullYear(), d.getMonth() + 1, 1); return `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}-01` }
   async function init() {
@@ -392,10 +472,18 @@
     _token = session.access_token
     try {
       const [rp, ru] = await Promise.all([fetch('/api/usuarios/me', { headers: { Authorization: `Bearer ${_token}` } }), fetch('/api/uf', { headers: { Authorization: `Bearer ${_token}` } })])
-      if (rp.ok) { const p = await rp.json(); document.getElementById('nombreUsuario').textContent = p.nombre || p.correo || '' }
+      if (rp.ok) {
+        const p = await rp.json(); document.getElementById('nombreUsuario').textContent = p.nombre || p.correo || ''
+        if (['owner', 'administrador'].includes(p.rol)) {
+          document.getElementById('tab-vendedores').classList.remove('hidden')
+          if (_pedida === 'vendedores' || (!_pedida && _guardada === 'vendedores')) mostrarHerramienta('vendedores')
+          cargarVendedores()
+        }
+      }
       const uf = ru.ok ? await ru.json() : null
       if (uf && uf.valor) {
-        for (const id of ['c-uf', 'd-uf', 'm-uf']) document.getElementById(id).value = uf.valor
+        for (const id of ['c-uf', 'd-uf', 'm-uf', 'v-uf']) document.getElementById(id).value = uf.valor
+        dibujarVendedores()
         document.getElementById('c-uf-ayuda').textContent = `UF del ${fFecha(uf.fecha)} (puedes cambiarla)`
       } else document.getElementById('c-uf-ayuda').textContent = 'No se pudo leer la UF del día: ingrésala para ver los pesos'
     } catch (e) { /* sin UF: se ingresa a mano */ }
@@ -410,7 +498,7 @@
   document.getElementById('p-restaurar').addEventListener('click', () => { cargarParametros(); recalcularDS1() })
   cargarParametros(); recalcularCredito(); recalcularDS1()
   let _guardada = null; try { _guardada = localStorage.getItem('herramienta') } catch (e) { /* sin almacenamiento */ }
-  const _pedida = new URLSearchParams(location.search).get('t')      // el panel elige la herramienta con ?t=credito|ds1|comisiones
+  const _pedida = new URLSearchParams(location.search).get('t')      // el panel elige la herramienta con ?t=credito|ds1|comisiones (y «vendedores», que se muestra al confirmar el rol)
   mostrarHerramienta(['ds1', 'credito', 'comisiones'].includes(_pedida) ? _pedida : (['ds1', 'comisiones'].includes(_guardada) ? _guardada : 'credito'))
   init()
 </script>
