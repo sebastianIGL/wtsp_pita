@@ -36,6 +36,8 @@ DOCUMENTOS_POR_TIPO: Dict[str, Tuple[str, List[str]]] = {
     "fuerza_armada": ("Fuerzas Armadas", [_CEDULA, _LIQUIDACIONES, _CMF]),
 }
 DESCUENTOS = ("uf", "pct")
+# Va con asterisco junto al descuento (texto pedido por el dueño, 2026-12-05: sin decir cuántas unidades ni hasta cuándo)
+NOTA_OFERTA = "* Unidades limitadas. Oferta sujeta a stock disponible y por tiempo limitado."
 
 
 # ── Formato ───────────────────────────────────────────────────────────────────
@@ -200,6 +202,7 @@ def armar(datos: Dict[str, Any], usuario: Optional[Dict[str, Any]], uf: Optional
     }
     if rebaja:
         cot["montos"].update(descuento_uf=rebaja, descuento_pct=descuento[1] if descuento[0] == "pct" else None, valor_con_descuento_uf=valor_venta)
+        cot["nota_oferta"] = NOTA_OFERTA
     if tipo_cliente:
         nombre_tipo, lista = DOCUMENTOS_POR_TIPO[tipo_cliente]
         cot["documentos"] = {"tipo": tipo_cliente, "nombre": nombre_tipo, "lista": list(lista)}
@@ -208,7 +211,7 @@ def armar(datos: Dict[str, Any], usuario: Optional[Dict[str, Any]], uf: Optional
 
 def rotulo_descuento(m: Dict[str, Any]) -> str:
     pct = m.get("descuento_pct")
-    return "Descuento de oferta" + (f" ({fmt_uf(pct)[:-3]} %)" if pct else "")
+    return "Descuento de oferta" + (f" ({fmt_uf(pct)[:-3]} %)" if pct else "") + " *"
 
 
 def filas_resumen(cot: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -287,6 +290,7 @@ def html_correo(cot: Dict[str, Any]) -> str:
       <h2 style="color:#1e3a5f;margin-bottom:4px;">Cotización de tu vivienda</h2>
       <p style="margin:0 0 14px;">Hola {_h(cot['cliente']['nombre'])}, te enviamos la cotización de <b>{_h(_linea_vivienda(cot))}</b> en <b>{_h(p['nombre'])}</b>{entrega}. El detalle completo va en el PDF adjunto.</p>
       <table style="width:100%;border-collapse:collapse;border:1px solid #e3e8ef;font-size:14px;">{filas}</table>
+      {f'<p style="font-size:12px;color:#555;margin:6px 0 0;">{_h(cot["nota_oferta"])}</p>' if cot.get("nota_oferta") else ''}
       {f'<ul style="font-size:13px;color:#444;margin:12px 0 0;padding-left:18px;">{extras}</ul>' if extras else ''}
       {f'<ul style="font-size:12px;color:#8a5a00;margin:12px 0 0;padding-left:18px;">{avisos}</ul>' if avisos else ''}
       {_html_documentos(cot)}
@@ -318,6 +322,8 @@ def texto_whatsapp(cot: Dict[str, Any]) -> str:
         lineas.append(f"• Crédito estimado: {fmt_uf(m['credito_uf'])}")
     if cot.get("documentos"):
         lineas += ["", "Para tu evaluación necesitamos:"] + [f"• {x}" for x in cot["documentos"]["lista"]]
+    if cot.get("nota_oferta"):
+        lineas += ["", cot["nota_oferta"]]
     lineas += ["", "Valores referenciales, sujetos a evaluación del banco y a disponibilidad. Cualquier duda, escríbeme por aquí."]
     texto = "\n".join(lineas)
     return texto if len(texto) <= MAX_CAPTION_WHATSAPP else texto[:MAX_CAPTION_WHATSAPP - 1].rstrip() + "…"
@@ -355,6 +361,8 @@ def generar_pdf(cot: Dict[str, Any]) -> bytes:
     documentos = cot.get("documentos")
     apretado = bool(arriendo or documentos or cot["montos"].get("descuento_uf"))
     relleno, antes_seccion = ((2, 6) if documentos else (3, 7)) if apretado else (5, 12)      # con más contenido se aprietan un poco los espacios para seguir en una hoja
+    if documentos and cot.get("nota_oferta"):
+        relleno, antes_seccion = 1.5, 4                                                          # lo más cargado: documentos y además la nota de la oferta
     azul, gris, tenue = colors.HexColor("#1e3a5f"), colors.HexColor("#5b6472"), colors.HexColor("#e8f0fe")
     base = ParagraphStyle("base", fontName="Helvetica", fontSize=10, leading=13, textColor=colors.HexColor("#222222"))
     chico = ParagraphStyle("chico", parent=base, fontSize=8, leading=10.5, textColor=gris, leftIndent=4)
@@ -411,6 +419,8 @@ def generar_pdf(cot: Dict[str, Any]) -> bytes:
         if f["destacada"]:
             estilos.append(("BACKGROUND", (0, i), (-1, i), tenue))
     historia.append(tabla(filas_fin, [ancho * 0.48, ancho * 0.26, ancho * 0.26], estilos))
+    if cot.get("nota_oferta"):
+        historia.append(P(cot["nota_oferta"], chico))
     if (cot.get("uf") or {}).get("valor"):
         fecha_uf = cot["uf"].get("fecha") or ""
         del_dia = f" del {fecha_larga(fecha_uf)}" if re.fullmatch(r"\d{4}-\d{2}-\d{2}", fecha_uf) else ""

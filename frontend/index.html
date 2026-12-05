@@ -2789,6 +2789,7 @@ function _dibujarMontosCotizacion(d) {
   document.getElementById('cot-resumen').innerHTML = d.resumen.map(f => `<li class="flex items-center justify-between gap-3 px-4 py-2 border-b eval-divider last:border-b-0 ${f.destacada ? 'font-semibold' : ''}" ${f.destacada ? 'style="background:rgba(14,165,233,.10)"' : ''}>
       <span class="val-text">${esc(f.rotulo)}</span> <span class="text-right val-text">${esc(f.uf)}${f.pesos ? ` <span class="block text-xs font-normal sub-text">aprox. ${esc(f.pesos)}</span>` : ''}</span></li>`).join('')
   const r = cot.renta
+  document.getElementById('cot-nota-oferta').textContent = cot.nota_oferta || ''
   document.getElementById('cot-otros').innerHTML = d.otros.map(o => `<li>${esc(o.rotulo)}: <b class="val-text">${esc(o.valor)}</b></li>`).join('') +
     (r ? `<li>Arriendo mensual: <b class="val-text">${esc(r.arriendo)}</b></li>${r.rentabilidad ? `<li>Rentabilidad bruta anual: <b class="val-text">${esc(r.rentabilidad)}</b></li>` : ''}<li class="text-xs sub-text">${esc(r.nota)}.</li>` : '')
   document.getElementById('cot-avisos').innerHTML = cot.avisos.map(a => `<li>⚠ ${esc(a)}</li>`).join('')
@@ -5764,6 +5765,7 @@ async function guardarRegistrarInbox() {
           </label>
         </div>
         <ul id="cot-resumen" class="rounded-xl border eval-divider overflow-hidden text-sm"></ul>
+        <p id="cot-nota-oferta" class="text-xs sub-text"></p>
         <ul id="cot-otros" class="text-xs sidebar-text space-y-0.5"></ul>
         <ul id="cot-avisos" class="text-xs space-y-0.5" style="color:#d97706"></ul>
         <div class="flex items-center justify-between gap-3 flex-wrap">
