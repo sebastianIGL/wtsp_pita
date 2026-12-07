@@ -568,6 +568,18 @@ create table if not exists public."ComisionVendedor" (
 alter table public."ComisionVendedor" enable row level security;
 revoke all on public."ComisionVendedor" from anon, authenticated;
 
+-- Ventas en «Compra» confirmadas por un administrador (SQL migraciones/2026-12-07_venta_confirmada.sql).
+create table if not exists public."VentaConfirmada" (
+  cliente_id       bigint primary key references public."Cliente"(id) on delete cascade,
+  confirmada_en    timestamptz not null default now(),
+  confirmada_por   text,
+  precio_uf        numeric check (precio_uf is null or precio_uf > 0)
+);
+
+-- Cerrada al público: solo el servidor (clave de servicio) puede leerla o escribirla.
+alter table public."VentaConfirmada" enable row level security;
+revoke all on public."VentaConfirmada" from anon, authenticated;
+
 -- ── Newsletter y progreso de usuario — plataforma pública QueSubsidio.cl ──
 CREATE TABLE public.newsletter (
   id        bigserial PRIMARY KEY,

@@ -54,3 +54,20 @@ async def api_guardar_comision_proyecto(proyecto_id: str, request: Request):
         return await comisiones_vendedores.guardar(proyecto_id, cuerpo, perfil.get("nombre"))
     except Exception as e:
         return Response(content=mensaje_publico(e, "api_guardar_comision_proyecto"), status_code=e.status_code if isinstance(e, AppError) else 500, media_type="text/plain")
+
+
+@router.put("/api/comisiones/vendedores/ventas/{cliente_id}")
+async def api_confirmar_venta(cliente_id: int, request: Request):
+    perfil = await _get_usuario_actual(request)
+    if not perfil:
+        return Response(content="Unauthorized", status_code=401)
+    if not _solo_admin(perfil):
+        return Response(content=_SOLO_ADMIN, status_code=403, media_type="text/plain")
+    try:
+        cuerpo = await request.json()
+    except ValueError:
+        return Response(content="No se pudo leer la solicitud.", status_code=400, media_type="text/plain")
+    try:
+        return await comisiones_vendedores.confirmar_venta(cliente_id, cuerpo, perfil.get("nombre"))
+    except Exception as e:
+        return Response(content=mensaje_publico(e, "api_confirmar_venta"), status_code=e.status_code if isinstance(e, AppError) else 500, media_type="text/plain")

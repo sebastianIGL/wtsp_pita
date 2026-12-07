@@ -539,6 +539,15 @@
         <div><label class="block text-xs sidebar-text mb-1" for="cv-mes">Ganado en</label><select id="cv-mes" onchange="cargarComisionesVendedores()" class="rounded-lg px-3 py-2 text-sm"></select></div>
         <div><label class="block text-xs sidebar-text mb-1" for="cv-uf">Valor UF ($)</label><input id="cv-uf" type="number" min="0" step="any" inputmode="decimal" oninput="dibujarComisionesVendedores()" class="rounded-lg px-3 py-2 text-sm w-36"></div>
       </div>
+      <div id="cv-sin-tabla" class="hidden rounded-xl px-4 py-3 text-sm bg-amber-500/10 text-amber-500">Falta preparar la base de datos para confirmar ventas: por ahora todas las compras cuentan como ganadas.</div>
+      <div id="cv-ventas-caja" class="glass rounded-2xl p-5 overflow-x-auto">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h3 class="text-base font-semibold val-text">Ventas por confirmar <span id="cv-ventas-n" class="sidebar-text font-normal text-sm"></span></h3>
+          <button type="button" id="cv-confirmar-todas" data-confirmar-todas class="hidden text-xs px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-medium transition">Confirmar todas</button>
+        </div>
+        <p class="sidebar-text text-sm mt-1 mb-3">Los clientes que un ejecutivo marcó en «Compra». Solo las ventas que confirmas aquí cuentan como ganadas. Si la venta se cerró con un descuento, escribe el precio final en UF; si lo dejas vacío se usa el de lista.</p>
+        <div id="cv-ventas"></div>
+      </div>
       <div class="glass rounded-2xl overflow-x-auto" id="cv-tabla"></div>
       <div class="glass rounded-2xl p-5 overflow-x-auto">
         <h3 class="text-base font-semibold val-text">Comisión de cada proyecto</h3>
@@ -996,7 +1005,8 @@
   }
 
   // ── Comisiones de vendedores (owner y administradores; el servidor también lo exige) ──
-  const _CV_ETAPAS = [['compra', 'Ganado (Compra)'], ['aprobado', 'Proyección: Aprobado'], ['en_evaluacion', 'Proyección: En evaluación']]
+  const _CV_ETAPAS = [['compra', 'Ganado (venta confirmada)'], ['compra_sin_confirmar', 'Compra sin confirmar'], ['aprobado', 'Proyección: Aprobado'], ['en_evaluacion', 'Proyección: En evaluación']]
+  const _CV_ROTULO = { compra: 'Compra confirmada', compra_sin_confirmar: 'Compra sin confirmar', aprobado: 'Aprobado', en_evaluacion: 'En evaluación' }
   const _CV_MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
   let _cv = null
   let _cvUfCargada = false
@@ -1007,10 +1017,53 @@
   function dibujarComisionesVendedores() {
     if (!_cv) return
     const filas = _cv.vendedores.map(v => `<tr class="trow border-b align-top"><td class="px-5 py-3 val-text"><b>${esc(v.nombre)}</b>
-        <details><summary class="sidebar-text text-xs cursor-pointer">Ver clientes</summary><ul class="text-xs mt-1 pl-4 list-disc max-w-md">${v.detalle.map(d => `<li>${esc(d.cliente)} · ${esc(d.proyecto)}${d.tipologia ? ' · ' + esc(d.tipologia) : ''} · ${esc(_CV_ETAPAS.find(e => e[0] === d.etapa)[1].replace('Proyección: ', '').replace('Ganado (Compra)', 'Compra'))}: ${d.comision_uf == null ? `<i>${esc(d.motivo)}</i>` : `<b>${_cvNum(d.comision_uf)} UF</b>`}</li>`).join('')}</ul></details></td>
+        <details><summary class="sidebar-text text-xs cursor-pointer">Ver clientes</summary><ul class="text-xs mt-1 pl-4 list-disc max-w-md">${v.detalle.map(d => `<li>${esc(d.cliente)} · ${esc(d.proyecto)}${d.tipologia ? ' · ' + esc(d.tipologia) : ''} · ${esc(_CV_ROTULO[d.etapa])}${d.precio_final ? ` (precio final ${_cvNum(d.precio_uf)} UF)` : ''}: ${d.comision_uf == null ? `<i>${esc(d.motivo)}</i>` : `<b>${_cvNum(d.comision_uf)} UF</b>`}${d.etapa === 'compra' ? ` <span class="sidebar-text">· confirmada${d.confirmada_por ? ' por ' + esc(d.confirmada_por) : ''}</span> <button type="button" data-quitar="${esc(d.cliente_id)}" class="underline text-xs sidebar-text hover:text-red-400">quitar</button>` : ''}</li>`).join('')}</ul></details></td>
         ${_CV_ETAPAS.map(([k]) => `<td class="px-5 py-3 text-right">${_cvCaja(v.etapas[k])}</td>`).join('')}</tr>`).join('')
     document.getElementById('cv-tabla').innerHTML = _cv.vendedores.length ? `<table class="w-full text-sm"><thead><tr class="thead-row text-xs uppercase tracking-wider border-b"><th class="text-left px-5 py-3">Vendedor</th>${_CV_ETAPAS.map(e => `<th class="text-right px-5 py-3">${e[1]}</th>`).join('')}</tr></thead><tbody>${filas}</tbody>
       <tfoot><tr class="thead-row"><td class="px-5 py-3 val-text"><b>Total</b></td>${_CV_ETAPAS.map(([k]) => `<td class="px-5 py-3 text-right">${_cvCaja(_cv.totales[k])}</td>`).join('')}</tr></tfoot></table>` : '<p class="empty-text text-center py-10 text-sm">No hay clientes en «Compra», «Aprobado» ni «En evaluación».</p>'
+  }
+  function dibujarVentasPorConfirmar() {
+    if (!_cv) return
+    document.getElementById('cv-ventas-caja').classList.toggle('hidden', !_cv.confirmaciones)
+    document.getElementById('cv-sin-tabla').classList.toggle('hidden', !!_cv.confirmaciones)
+    const pend = _cv.vendedores.flatMap(v => v.detalle.filter(d => d.etapa === 'compra_sin_confirmar').map(d => ({ ...d, vendedor: v.nombre })))
+    document.getElementById('cv-ventas-n').textContent = pend.length ? `(${pend.length})` : ''
+    const todas = document.getElementById('cv-confirmar-todas')
+    todas.classList.toggle('hidden', pend.length < 2); todas.textContent = `Confirmar las ${pend.length}`; todas.dataset.n = pend.length
+    document.getElementById('cv-ventas').innerHTML = pend.length ? `<table class="w-full text-sm"><thead><tr class="thead-row text-xs uppercase tracking-wider border-b"><th class="text-left px-3 py-2">Vendedor</th><th class="text-left px-3 py-2">Cliente</th><th class="text-left px-3 py-2">Proyecto</th><th class="text-right px-3 py-2">Precio de lista</th><th class="text-right px-3 py-2">Precio final (UF)</th><th class="text-right px-3 py-2">Comisión</th><th></th></tr></thead><tbody>${pend.map(d => `
+      <tr class="trow border-b" data-venta="${esc(d.cliente_id)}"><td class="px-3 py-2 val-text">${esc(d.vendedor)}</td><td class="px-3 py-2 val-text">${esc(d.cliente)}</td><td class="px-3 py-2 val-text">${esc(d.proyecto)}${d.tipologia ? ' · ' + esc(d.tipologia) : ''}</td>
+        <td class="px-3 py-2 text-right val-text">${d.precio_lista_uf ? _cvNum(d.precio_lista_uf, 0) + ' UF' : '<span class="sidebar-text">sin tipología</span>'}</td>
+        <td class="px-3 py-2 text-right"><input type="number" min="0" step="any" inputmode="decimal" data-campo="precio" placeholder="${d.precio_lista_uf ? esc(d.precio_lista_uf) : ''}" aria-label="Precio final de ${esc(d.cliente)}" class="rounded-lg px-2 py-1 text-sm w-28 text-right"></td>
+        <td class="px-3 py-2 text-right text-xs">${d.comision_uf == null ? `<i class="sidebar-text">${esc(d.motivo)}</i>` : `<b class="val-text">${_cvNum(d.comision_uf)} UF</b>`}</td>
+        <td class="px-3 py-2"><button type="button" data-confirmar class="text-xs px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-medium transition whitespace-nowrap">Confirmar venta</button></td></tr>`).join('')}</tbody></table>` : '<p class="empty-text text-center py-4 text-sm">No hay ventas por confirmar.</p>'
+  }
+  async function _cvVenta(clienteId, cuerpo) {
+    const res = await fetch(`/api/comisiones/vendedores/ventas/${encodeURIComponent(clienteId)}`, { method: 'PUT', headers: authHeaders(), body: JSON.stringify(cuerpo) })
+    if (!res.ok) throw new Error(await res.text())
+  }
+  async function confirmarVenta(fila, boton) {
+    const precio = fila.querySelector('[data-campo="precio"]').value.trim()
+    boton.disabled = true; boton.textContent = 'Confirmando…'
+    try {
+      await _cvVenta(fila.dataset.venta, { confirmar: true, ...(precio ? { precio_uf: precio } : {}) })
+      await cargarComisionesVendedores(); toast('Venta confirmada')
+    } catch (e) { boton.disabled = false; boton.textContent = 'Confirmar venta'; toast(e.message || 'No se pudo confirmar', 'error') }
+  }
+  async function confirmarTodasLasVentas(boton) {
+    const filas = [...document.querySelectorAll('#cv-ventas tr[data-venta]')]
+    if (!filas.length || !confirm(`¿Confirmar ${filas.length} ventas con su precio de lista, o con el precio final que escribiste?`)) return
+    boton.disabled = true
+    let ok = 0, fallos = 0
+    for (const f of filas) {
+      const precio = f.querySelector('[data-campo="precio"]').value.trim()
+      try { await _cvVenta(f.dataset.venta, { confirmar: true, ...(precio ? { precio_uf: precio } : {}) }); ok++ } catch (e) { fallos++ }
+    }
+    boton.disabled = false
+    await cargarComisionesVendedores(); toast(fallos ? `${ok} confirmadas y ${fallos} con error` : `${ok} ventas confirmadas`, fallos ? 'error' : 'ok')
+  }
+  async function quitarConfirmacion(clienteId) {
+    if (!confirm('¿Quitar la confirmación de esta venta? Dejará de contar como ganada.')) return
+    try { await _cvVenta(clienteId, { confirmar: false }); await cargarComisionesVendedores(); toast('Confirmación quitada') } catch (e) { toast(e.message || 'No se pudo quitar', 'error') }
   }
   function dibujarProyectosComision() {
     if (!_cv) return
@@ -1041,7 +1094,7 @@
       sel.innerHTML = '<option value="">Todas las ventas</option>' + d.meses.map(m => `<option value="${esc(m)}">${esc(_CV_MESES[Number(m.slice(5)) - 1] + ' ' + m.slice(0, 4))}</option>`).join('')
       sel.value = d.mes || ''
       estado.classList.add('hidden'); document.getElementById('cv-contenido').classList.remove('hidden')
-      dibujarComisionesVendedores(); dibujarProyectosComision()
+      dibujarVentasPorConfirmar(); dibujarComisionesVendedores(); dibujarProyectosComision()
     } catch (e) { estado.textContent = 'No se pudieron cargar las comisiones: ' + (e.message || 'error'); estado.classList.remove('hidden') }
   }
   async function guardarComisionProyecto(fila, boton) {
@@ -1054,6 +1107,15 @@
       toast('Comisión guardada')
     } catch (e) { boton.disabled = false; boton.textContent = 'Guardar'; fila.lastElementChild.innerHTML = `<span class="text-red-400">${esc(e.message || 'No se pudo guardar')}</span>` }
   }
+  document.getElementById('cv-ventas-caja').addEventListener('click', e => {
+    const c = e.target.closest && e.target.closest('[data-confirmar]'), t = e.target.closest && e.target.closest('[data-confirmar-todas]')
+    if (c) confirmarVenta(c.closest('tr'), c)
+    else if (t) confirmarTodasLasVentas(t)
+  })
+  document.getElementById('cv-tabla').addEventListener('click', e => {
+    const q = e.target.closest && e.target.closest('[data-quitar]')
+    if (q) quitarConfirmacion(q.dataset.quitar)
+  })
   document.getElementById('cv-proyectos').addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('[data-guardar]')
     if (b) guardarComisionProyecto(b.closest('tr'), b)
