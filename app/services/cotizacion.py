@@ -29,13 +29,17 @@ MAX_CAPTION_WHATSAPP = 1024
 ASUNTO_MAX = 150
 
 # Documentos que se le piden al cliente según su tipo (salen en el correo, el WhatsApp y el PDF). Los mismos que ya usan la evaluación y el bot: se cambian solo aquí.
-_CEDULA, _LIQUIDACIONES, _AFP, _CMF = "Cédula de identidad (ambos lados)", "Últimas 6 liquidaciones de sueldo", "Certificado de cotizaciones AFP (últimas 12)", "Informe de deudas CMF"
-DOCUMENTOS_POR_TIPO: Dict[str, Tuple[str, List[str]]] = {
+# Cada documento lleva el tipo con que se guarda en el CRM (``Documento.tipo``): así la lista que recibe el cliente solo trae los que AÚN FALTAN.
+_CEDULA = ("carnet_identidad", "Cédula de identidad (ambos lados)")
+_LIQUIDACIONES = ("liquidacion_sueldo", "Últimas 6 liquidaciones de sueldo")
+_AFP = ("certificado_afp", "Certificado de cotizaciones AFP (últimas 12)")
+_CMF = ("informe_deudas", "Informe de deudas CMF")
+DOCUMENTOS_POR_TIPO: Dict[str, Tuple[str, List[Tuple[str, str]]]] = {
     "dependiente": ("Dependiente", [_CEDULA, _LIQUIDACIONES, _AFP, _CMF]),
-    "independiente": ("Independiente", [_CEDULA, _LIQUIDACIONES, _AFP, "Carpeta tributaria del SII", "Declaración anual de impuestos", _CMF]),
+    "independiente": ("Independiente", [_CEDULA, _LIQUIDACIONES, _AFP, ("carpeta_tributaria_sii", "Carpeta tributaria del SII"), ("declaracion_anual_impuestos", "Declaración anual de impuestos"), _CMF]),
     "fuerza_armada": ("Fuerzas Armadas", [_CEDULA, _LIQUIDACIONES, _CMF]),
 }
-DESCUENTOS = ("uf", "pct")
+DESCUENTOS = ("uf", "pct", "clp")                  # en UF, en porcentaje o en pesos (los pesos se pasan a UF con la UF del día)
 # Va con asterisco junto al descuento (texto pedido por el dueño, 2026-12-05: sin decir cuántas unidades ni hasta cuándo)
 NOTA_OFERTA = "* Unidades limitadas. Oferta sujeta a stock disponible y por tiempo limitado."
 
@@ -109,15 +113,21 @@ def _positivo(v: Any) -> Optional[float]:
     return n if n is not None and n > 0 else None
 
 
+def fmt_pct(n: Any) -> str:
+    """12,5 · 7,25 · 10 (hasta dos decimales, sin ceros de más)."""
+    texto = f"{round(float(n) + 1e-9, 2):.2f}".replace(".", ",")
+    return texto[:-3] if texto.endswith(",00") else (texto[:-1] if texto.endswith("0") else texto)
+
+
 def leer_descuento(tipo: Any, valor: Any) -> Optional[Tuple[str, float]]:
-    """El descuento que escribió la persona: ``("uf"|"pct", número)`` o ``None`` si no puso ninguno. ``AppError`` 400 si no sirve."""
+    """El descuento que escribió la persona: ``("uf"|"pct"|"clp", número)`` o ``None`` si no puso ninguno. ``AppError`` 400 si no sirve."""
     texto = str(valor if valor is not None else "").strip().replace(",", ".")
     if texto in ("", "0"):
         return None
     if tipo not in DESCUENTOS:
-        raise AppError("Elige si el descuento es en UF o en porcentaje.", 400)
+        raise AppError("Elige si el descuento es en UF, en pesos o en porcentaje.", 400)
     n = fp._a_numero(texto)
-    if n is None or not 0 <= n < 1_000_000:
+    if n is None or not 0 <= n < (10_000_000_000 if tipo == "clp" else 1_000_000):
         raise AppError("El descuento debe ser un número mayor que cero.", 400)
     if n == 0:
         return None
@@ -135,12 +145,33 @@ def leer_tipo_cliente(valor: Any) -> Optional[str]:
     return valor
 
 
+def _rebaja(lista: float, descuento: Optional[Tuple[str, float]], ufv: Optional[float], de_que: str) -> Optional[Dict[str, Any]]:
+    """El descuento de UN producto en UF (``{"uf", "pct", "clp"}``), o ``None`` si no hay. ``AppError`` 400 si no se puede calcular o no puede ser igual o mayor al valor del producto."""
+    if not descuento:
+        return None
+    tipo, n = descuento
+    if tipo == "pct":
+        uf, pct, clp = round(lista * n / 100.0, 2), n, None
+    elif tipo == "clp":
+        if not ufv:
+            raise AppError("No se pudo leer la UF del día: escribe el descuento en UF o en porcentaje.", 400)
+        uf, pct, clp = round(n / ufv, 2), None, n
+    else:
+        uf, pct, clp = float(n), None, None
+    if uf >= lista:
+        raise AppError(f"El descuento no puede ser igual o mayor al valor {de_que} ({fmt_uf(lista)}).", 400)
+    return {"uf": uf, "pct": pct, "clp": clp}
+
+
 def armar(datos: Dict[str, Any], usuario: Optional[Dict[str, Any]], uf: Optional[Dict[str, Any]], hoy: date, con_estacionamiento: bool = False,
-          descuento: Optional[Tuple[str, float]] = None, tipo_cliente: Optional[str] = None) -> Dict[str, Any]:
+          descuento: Optional[Tuple[str, float]] = None, tipo_cliente: Optional[str] = None, con_bodega: bool = False,
+          descuento_estacionamiento: Optional[Tuple[str, float]] = None, descuento_bodega: Optional[Tuple[str, float]] = None, recibidos: Optional[Any] = None) -> Dict[str, Any]:
     """La cotización lista para mostrar, enviar y guardar. Si falta algo imprescindible lanza ``AppError`` con el mensaje para la persona.
     ``con_estacionamiento``: la persona eligió agregarlo (solo cuenta si el proyecto tiene valor de estacionamiento); si el proyecto lo exige, va siempre. Con estacionamiento el valor final es
     vivienda + estacionamiento y el crédito se calcula sobre ese valor.
-    ``descuento`` (oferta que pone el ejecutivo, de ``leer_descuento``): rebaja el valor de la vivienda, no el estacionamiento. ``tipo_cliente``: agrega la lista de documentos que se le piden."""
+    ``descuento`` (oferta que pone el ejecutivo, de ``leer_descuento``): rebaja el valor de la vivienda; el estacionamiento y la bodega tienen el suyo (``descuento_estacionamiento`` y ``descuento_bodega``,
+    que solo cuentan si ese producto va incluido). ``con_bodega``: igual que el estacionamiento, solo cuenta si el proyecto tiene valor de bodega. ``tipo_cliente``: agrega la lista de documentos que se
+    le piden, sin los tipos que ya están en ``recibidos`` (lo que el cliente ya entregó)."""
     c, p, et = datos["cliente"], datos.get("proyecto") or {}, datos.get("et")
     if not et or not (et.get("Tipologia") or {}):
         raise AppError("El cliente no tiene tipología y etapa asignadas. Edítalo y elige la tipología y la etapa antes de cotizar.", 400)
@@ -154,13 +185,16 @@ def armar(datos: Dict[str, Any], usuario: Optional[Dict[str, Any]], uf: Optional
     estac = _positivo(p.get("valor_estacionamiento_uf"))
     obligatorio = bool(p.get("estacionamiento_obligatorio"))
     incluye_estac = bool(estac) and (obligatorio or bool(con_estacionamiento))
-    rebaja = None
-    if descuento:
-        rebaja = round(valor * descuento[1] / 100.0, 2) if descuento[0] == "pct" else float(descuento[1])
-        if rebaja >= valor:
-            raise AppError(f"El descuento no puede ser igual o mayor al valor de la vivienda ({fmt_uf(valor)}).", 400)
-    valor_venta = valor - (rebaja or 0.0)
-    valor_final = valor_venta + (estac if incluye_estac else 0.0)
+    bodega = _positivo(p.get("valor_bodega_uf"))
+    incluye_bodega = bool(bodega) and bool(con_bodega)
+    ufv_dia = float(uf["valor"]) if uf and uf.get("valor") else None
+    rebaja = _rebaja(valor, descuento, ufv_dia, "de la vivienda")
+    rebaja_estac = _rebaja(estac, descuento_estacionamiento, ufv_dia, "del estacionamiento") if incluye_estac else None
+    rebaja_bodega = _rebaja(bodega, descuento_bodega, ufv_dia, "de la bodega") if incluye_bodega else None
+    valor_venta = valor - (rebaja["uf"] if rebaja else 0.0)
+    estac_final = (estac - (rebaja_estac["uf"] if rebaja_estac else 0.0)) if incluye_estac else 0.0
+    bodega_final = (bodega - (rebaja_bodega["uf"] if rebaja_bodega else 0.0)) if incluye_bodega else 0.0
+    valor_final = valor_venta + estac_final + bodega_final
     pie = None if ahorro is None else ahorro + (subsidio or 0.0)
     credito = None if pie is None else max(0.0, valor_final - pie)
     minimo = _positivo(p.get("ahorro_minimo_uf"))
@@ -193,25 +227,34 @@ def armar(datos: Dict[str, Any], usuario: Optional[Dict[str, Any]], uf: Optional
         "tipologia": {"nombre": _limpio(tip.get("nombre")) or "Tipología", "detalle": detalle_tip or None},
         "montos": {"valor_uf": valor, "subsidio_uf": subsidio, "ahorro_uf": ahorro, "pie_uf": pie, "credito_uf": credito, "ahorro_minimo_uf": minimo, "falta_ahorro_uf": falta,
                    "reserva_clp": _positivo(p.get("valor_reserva_clp")), "reserva_uf": _positivo(p.get("valor_reserva_uf")),
-                   "estacionamiento_uf": estac, "estacionamiento_obligatorio": obligatorio, "con_estacionamiento": incluye_estac, "valor_final_uf": valor_final},
+                   "estacionamiento_uf": estac, "estacionamiento_obligatorio": obligatorio, "con_estacionamiento": incluye_estac, "valor_final_uf": valor_final,
+                   "bodega_uf": bodega, "con_bodega": incluye_bodega},
         "uf": ufv,
         "ejecutivo": {"nombre": _limpio(usuario.get("nombre")) or None, "correo": _limpio(usuario.get("email_alias") or usuario.get("correo"), 120) or None,
                       "celular": _limpio(usuario.get("celular"), 30) or None},
         "avisos": avisos,
         "renta": datos.get("renta"),
     }
-    if rebaja:
-        cot["montos"].update(descuento_uf=rebaja, descuento_pct=descuento[1] if descuento[0] == "pct" else None, valor_con_descuento_uf=valor_venta)
+    for prefijo, r, final in (("", rebaja, valor_venta), ("estacionamiento_", rebaja_estac, estac_final), ("bodega_", rebaja_bodega, bodega_final)):
+        if r:
+            cot["montos"].update({f"{prefijo}descuento_uf": r["uf"], f"{prefijo}descuento_pct": r["pct"], f"{prefijo}descuento_clp": r["clp"]})
+            cot["montos"]["valor_con_descuento_uf" if not prefijo else f"{prefijo}final_uf"] = final
+    if rebaja or rebaja_estac or rebaja_bodega:
         cot["nota_oferta"] = NOTA_OFERTA
     if tipo_cliente:
-        nombre_tipo, lista = DOCUMENTOS_POR_TIPO[tipo_cliente]
-        cot["documentos"] = {"tipo": tipo_cliente, "nombre": nombre_tipo, "lista": list(lista)}
+        nombre_tipo, items = DOCUMENTOS_POR_TIPO[tipo_cliente]
+        tienen = set(recibidos or ())
+        cot["documentos"] = {"tipo": tipo_cliente, "nombre": nombre_tipo, "lista": [x for k, x in items if k not in tienen], "recibidos": [x for k, x in items if k in tienen]}
     return cot
 
 
-def rotulo_descuento(m: Dict[str, Any]) -> str:
-    pct = m.get("descuento_pct")
-    return "Descuento de oferta" + (f" ({fmt_uf(pct)[:-3]} %)" if pct else "") + " *"
+_PRODUCTOS = {"": "Descuento de oferta", "estacionamiento_": "Descuento estacionamiento", "bodega_": "Descuento bodega"}
+
+
+def rotulo_descuento(m: Dict[str, Any], prefijo: str = "") -> str:
+    """«Descuento de oferta (12,5 %) *»: con el porcentaje o los pesos que escribió la persona (en UF no hace falta, el monto ya sale al lado)."""
+    pct, clp = m.get(f"{prefijo}descuento_pct"), m.get(f"{prefijo}descuento_clp")
+    return _PRODUCTOS[prefijo] + (f" ({fmt_pct(pct)} %)" if pct else (f" ({fmt_clp(clp)})" if clp else "")) + " *"
 
 
 def filas_resumen(cot: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -223,12 +266,19 @@ def filas_resumen(cot: Dict[str, Any]) -> List[Dict[str, Any]]:
             return None
         pesos = clp_aprox(valor, ufv)
         return {"rotulo": rotulo, "uf": signo + fmt_uf(valor), "pesos": signo + fmt_clp(pesos) if pesos is not None else None, "destacada": destacada}
-    con = bool(m.get("con_estacionamiento") and m.get("estacionamiento_uf"))          # las cotizaciones guardadas antes de este cambio no traen la clave: salen como siempre
+    estac = bool(m.get("con_estacionamiento") and m.get("estacionamiento_uf"))          # las cotizaciones guardadas antes de estos cambios no traen las claves: salen como siempre
+    bodega = bool(m.get("con_bodega") and m.get("bodega_uf"))
+    incluye = " y ".join(x for x, va in (("estacionamiento", estac), ("bodega", bodega)) if va)
     rebaja = ([fila(rotulo_descuento(m), m["descuento_uf"], signo="– "), fila("Valor con descuento", m.get("valor_con_descuento_uf"), destacada=True)] if m.get("descuento_uf") else [])
     filas = [fila("Valor de la vivienda", m["valor_uf"]), *rebaja, fila("Subsidio", m["subsidio_uf"], signo="– "), fila("Ahorro del cliente", m["ahorro_uf"], signo="– "),
-             fila("Pie (ahorro + subsidio)", m["pie_uf"], destacada=True), fila("Crédito hipotecario estimado" + (" (incluye estacionamiento)" if con else ""), m["credito_uf"], destacada=True)]
-    if con:                                                                           # el estacionamiento va al final del desglose, con el valor final que ya lo incluye
-        filas += [fila("Estacionamiento", m["estacionamiento_uf"], signo="+ "), fila("Valor final con estacionamiento", m.get("valor_final_uf"), destacada=True)]
+             fila("Pie (ahorro + subsidio)", m["pie_uf"], destacada=True), fila("Crédito hipotecario estimado" + (f" (incluye {incluye})" if incluye else ""), m["credito_uf"], destacada=True)]
+    for va, nombre, prefijo in ((estac, "Estacionamiento", "estacionamiento_"), (bodega, "Bodega", "bodega_")):      # los extras van al final del desglose, con el valor final que ya los incluye
+        if va:
+            filas.append(fila(nombre, m[f"{'estacionamiento' if prefijo[0] == 'e' else 'bodega'}_uf"], signo="+ "))
+            if m.get(f"{prefijo}descuento_uf"):
+                filas.append(fila(rotulo_descuento(m, prefijo), m[f"{prefijo}descuento_uf"], signo="– "))
+    if incluye:
+        filas.append(fila(f"Valor final con {incluye}", m.get("valor_final_uf"), destacada=True))
     return [f for f in filas if f]
 
 
@@ -239,6 +289,8 @@ def otros_costos(cot: Dict[str, Any]) -> List[Dict[str, str]]:
         filas.append({"rotulo": "Reserva", "valor": fmt_clp(m["reserva_clp"]) if m.get("reserva_clp") else fmt_uf(m["reserva_uf"])})
     if m.get("estacionamiento_uf") and not m.get("con_estacionamiento"):             # si ya va en el resumen, no se repite aquí
         filas.append({"rotulo": "Estacionamiento" + (" (obligatorio)" if m.get("estacionamiento_obligatorio") else " (opcional)"), "valor": fmt_uf(m["estacionamiento_uf"])})
+    if m.get("bodega_uf") and not m.get("con_bodega"):
+        filas.append({"rotulo": "Bodega (opcional)", "valor": fmt_uf(m["bodega_uf"])})
     return filas
 
 
@@ -269,8 +321,12 @@ def _html_documentos(cot: Dict[str, Any]) -> str:
     d = cot.get("documentos")
     if not d:
         return ""
+    recibidos = d.get("recibidos") or []
+    ya = f'<p style="font-size:13px;color:#555;margin:6px 0 0;">Ya recibimos: {_h(", ".join(recibidos))}.</p>' if recibidos else ""
+    if not d["lista"]:
+        return '<h3 style="color:#1e3a5f;font-size:15px;margin:18px 0 6px;">Documentos para tu evaluación</h3><p style="font-size:14px;color:#222;margin:0;">¡Ya recibimos todos los documentos que necesitamos! Gracias.</p>'
     return ('<h3 style="color:#1e3a5f;font-size:15px;margin:18px 0 6px;">Documentos que necesitamos para tu evaluación</h3>'
-            f'<ul style="font-size:14px;color:#222;margin:0;padding-left:18px;">{"".join(f"<li>{_h(x)}</li>" for x in d["lista"])}</ul>')
+            f'<ul style="font-size:14px;color:#222;margin:0;padding-left:18px;">{"".join(f"<li>{_h(x)}</li>" for x in d["lista"])}</ul>{ya}')
 
 
 def html_correo(cot: Dict[str, Any]) -> str:
@@ -309,9 +365,14 @@ def texto_whatsapp(cot: Dict[str, Any]) -> str:
               f"• Valor: {fmt_uf(m['valor_uf'])}"]
     if m.get("descuento_uf"):
         lineas += [f"• {rotulo_descuento(m)}: – {fmt_uf(m['descuento_uf'])}", f"• Valor con descuento: {fmt_uf(m['valor_con_descuento_uf'])}"]
-    if m.get("con_estacionamiento") and m.get("estacionamiento_uf"):
-        lineas.append(f"• Estacionamiento: + {fmt_uf(m['estacionamiento_uf'])}")
-        lineas.append(f"• Valor final con estacionamiento: {fmt_uf(m['valor_final_uf'])}")
+    estac, bodega = bool(m.get("con_estacionamiento") and m.get("estacionamiento_uf")), bool(m.get("con_bodega") and m.get("bodega_uf"))
+    for va, nombre, clave, prefijo in ((estac, "Estacionamiento", "estacionamiento_uf", "estacionamiento_"), (bodega, "Bodega", "bodega_uf", "bodega_")):
+        if va:
+            lineas.append(f"• {nombre}: + {fmt_uf(m[clave])}")
+            if m.get(f"{prefijo}descuento_uf"):
+                lineas.append(f"• {rotulo_descuento(m, prefijo)}: – {fmt_uf(m[f'{prefijo}descuento_uf'])}")
+    if estac or bodega:
+        lineas.append(f"• Valor final con {' y '.join(x for x, va in (('estacionamiento', estac), ('bodega', bodega)) if va)}: {fmt_uf(m['valor_final_uf'])}")
     if m.get("subsidio_uf") is not None:
         lineas.append(f"• Subsidio: {fmt_uf(m['subsidio_uf'])}")
     if m.get("ahorro_uf") is not None:
@@ -321,7 +382,10 @@ def texto_whatsapp(cot: Dict[str, Any]) -> str:
     if m.get("credito_uf") is not None:
         lineas.append(f"• Crédito estimado: {fmt_uf(m['credito_uf'])}")
     if cot.get("documentos"):
-        lineas += ["", "Para tu evaluación necesitamos:"] + [f"• {x}" for x in cot["documentos"]["lista"]]
+        d = cot["documentos"]
+        lineas += ["", "Para tu evaluación necesitamos:" if d["lista"] else "¡Ya recibimos todos los documentos que necesitamos! Gracias."] + [f"• {x}" for x in d["lista"]]
+        if d["lista"] and d.get("recibidos"):
+            lineas.append("Ya recibimos: " + ", ".join(d["recibidos"]) + ".")
     if cot.get("nota_oferta"):
         lineas += ["", cot["nota_oferta"]]
     lineas += ["", "Valores referenciales, sujetos a evaluación del banco y a disponibilidad. Cualquier duda, escríbeme por aquí."]
@@ -348,8 +412,9 @@ def _logo_pdf(ancho: float):
         return None
 
 
-def generar_pdf(cot: Dict[str, Any]) -> bytes:
-    """El PDF de la cotización (una hoja A4 en lo normal). Solo depende del diccionario de ``armar``: sirve igual con la «foto» guardada."""
+def generar_pdf(cot: Dict[str, Any], _nivel: int = 0) -> bytes:
+    """El PDF de la cotización: una hoja A4. Si con tanto contenido (descuentos, estacionamiento, bodega, documentos…) no cabe, se vuelve a armar más compacto (hasta dos veces) antes de pasar a una segunda
+    hoja. Solo depende del diccionario de ``armar``: sirve igual con la «foto» guardada."""
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_RIGHT
     from reportlab.lib.pagesizes import A4
@@ -359,12 +424,16 @@ def generar_pdf(cot: Dict[str, Any]) -> bytes:
 
     arriendo = cot.get("renta")                       # las cotizaciones guardadas antes de este cambio no traen la clave
     documentos = cot.get("documentos")
-    apretado = bool(arriendo or documentos or cot["montos"].get("descuento_uf"))
+    m_ = cot["montos"]
+    apretado = bool(arriendo or documentos or m_.get("descuento_uf") or m_.get("con_bodega") or m_.get("estacionamiento_descuento_uf"))
     relleno, antes_seccion = ((2, 6) if documentos else (3, 7)) if apretado else (5, 12)      # con más contenido se aprietan un poco los espacios para seguir en una hoja
-    if documentos and cot.get("nota_oferta"):
-        relleno, antes_seccion = 1.5, 4                                                          # lo más cargado: documentos y además la nota de la oferta
+    if (documentos and cot.get("nota_oferta")) or (m_.get("con_bodega") and m_.get("con_estacionamiento")):
+        relleno, antes_seccion = 1.5, 4                                                          # lo más cargado: documentos y nota de la oferta, o estacionamiento y bodega juntos
+    if _nivel >= 1:
+        relleno, antes_seccion = 1.2, 3
+    tam, interlineado = (9, 11.5) if _nivel >= 2 else (10, 13)
     azul, gris, tenue = colors.HexColor("#1e3a5f"), colors.HexColor("#5b6472"), colors.HexColor("#e8f0fe")
-    base = ParagraphStyle("base", fontName="Helvetica", fontSize=10, leading=13, textColor=colors.HexColor("#222222"))
+    base = ParagraphStyle("base", fontName="Helvetica", fontSize=tam, leading=interlineado, textColor=colors.HexColor("#222222"))
     chico = ParagraphStyle("chico", parent=base, fontSize=8, leading=10.5, textColor=gris, leftIndent=4)
     titulo = ParagraphStyle("titulo", parent=base, fontName="Helvetica-Bold", fontSize=20, leading=24, textColor=azul)
     seccion = ParagraphStyle("seccion", parent=base, fontName="Helvetica-Bold", fontSize=11, leading=14, textColor=azul, spaceBefore=antes_seccion, spaceAfter=4, leftIndent=4)
@@ -437,11 +506,16 @@ def generar_pdf(cot: Dict[str, Any]) -> bytes:
     if documentos:
         historia.append(P("Documentos para tu evaluación", seccion))
         lista = documentos["lista"]
-        mitad = (len(lista) + 1) // 2                    # en dos columnas: ocupa la mitad de alto
-        filas_doc = [[P(f"• {lista[i]}"), P(f"• {lista[i + mitad]}") if i + mitad < len(lista) else P("")] for i in range(mitad)]
-        columnas = Table(filas_doc, colWidths=[ancho * 0.5, ancho * 0.5])
-        columnas.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 1), ("LEFTPADDING", (0, 0), (-1, -1), 4)]))
-        historia.append(columnas)
+        if lista:
+            mitad = (len(lista) + 1) // 2                    # en dos columnas: ocupa la mitad de alto
+            filas_doc = [[P(f"• {lista[i]}"), P(f"• {lista[i + mitad]}") if i + mitad < len(lista) else P("")] for i in range(mitad)]
+            columnas = Table(filas_doc, colWidths=[ancho * 0.5, ancho * 0.5])
+            columnas.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 1), ("LEFTPADDING", (0, 0), (-1, -1), 4)]))
+            historia.append(columnas)
+        else:
+            historia.append(P("Ya recibimos todos los documentos que necesitamos. ¡Gracias!", ParagraphStyle("ok", parent=base, leftIndent=4)))
+        if lista and documentos.get("recibidos"):
+            historia.append(P("Ya recibimos: " + ", ".join(documentos["recibidos"]) + ".", chico))
 
     contacto = [x for x in (e.get("nombre"), e.get("celular"), e.get("correo")) if x]
     if contacto:
@@ -458,6 +532,9 @@ def generar_pdf(cot: Dict[str, Any]) -> bytes:
         canvas.restoreState()
 
     buf = io.BytesIO()
-    SimpleDocTemplate(buf, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm, bottomMargin=18 * mm, title=_latin(asunto(cot)), author="QueSubsidio",
-                      subject="Cotización referencial de vivienda").build(historia, onFirstPage=pie, onLaterPages=pie)
+    pdf = SimpleDocTemplate(buf, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm, bottomMargin=18 * mm, title=_latin(asunto(cot)), author="QueSubsidio",
+                            subject="Cotización referencial de vivienda")
+    pdf.build(historia, onFirstPage=pie, onLaterPages=pie)
+    if pdf.page > 1 and _nivel < 2:
+        return generar_pdf(cot, _nivel + 1)
     return buf.getvalue()

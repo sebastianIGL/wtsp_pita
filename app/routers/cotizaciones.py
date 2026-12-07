@@ -28,6 +28,7 @@ from app.services import cotizacion as cz
 from app.services import uf as servicio_uf
 from app.services.clientes_datos import marcar_cotizacion_enviada
 from app.services.baja_whatsapp import MSG_NO_ESCRIBIR
+from app.services.documentos_prospecto import leer_documentos
 from app.services.mensajes import insertar_mensaje
 
 logger = logging.getLogger("wtsp_pita")
@@ -66,10 +67,26 @@ def _opciones(fuente: Any) -> Dict[str, Any]:
     """Lo que la persona eligió en la ventana (en la dirección o en el cuerpo): estacionamiento, descuento y tipo de cliente. ``AppError`` 400 si algo no sirve."""
     return {"con_estacionamiento": _quiere_estacionamiento(fuente.get("estacionamiento")),
             "descuento": cz.leer_descuento(fuente.get("descuento_tipo"), fuente.get("descuento_valor")),
-            "tipo_cliente": cz.leer_tipo_cliente(fuente.get("tipo_cliente"))}
+            "tipo_cliente": cz.leer_tipo_cliente(fuente.get("tipo_cliente")),
+            "con_bodega": _quiere_estacionamiento(fuente.get("bodega")),
+            "descuento_estacionamiento": cz.leer_descuento(fuente.get("estac_descuento_tipo"), fuente.get("estac_descuento_valor")),
+            "descuento_bodega": cz.leer_descuento(fuente.get("bodega_descuento_tipo"), fuente.get("bodega_descuento_valor"))}
 
 
-async def _armar(cliente_id: int, perfil: Dict[str, Any], con_estacionamiento: bool = False, descuento=None, tipo_cliente: Optional[str] = None) -> Dict[str, Any]:
+async def _documentos_recibidos(cliente_id: int) -> set:
+    """Los tipos de documento que el cliente ya entregó (los vigentes). Si no se pueden leer, se pide la lista completa: nunca se da por recibido lo que no se sabe."""
+    try:
+        pros = await _supabase_request("GET", "/Prospecto", params={"cliente_id": f"eq.{cliente_id}", "select": "id", "limit": "1"}) or []
+        if not pros:
+            return set()
+        return {d.get("tipo") for d in await leer_documentos({"prospecto_id": f"eq.{pros[0]['id']}", "select": "tipo"}) if d.get("tipo")}
+    except Exception:
+        logger.warning("Cotizar | no se pudo leer qué documentos entregó el cliente: se pide la lista completa")
+        return set()
+
+
+async def _armar(cliente_id: int, perfil: Dict[str, Any], con_estacionamiento: bool = False, descuento=None, tipo_cliente: Optional[str] = None, con_bodega: bool = False,
+                 descuento_estacionamiento=None, descuento_bodega=None) -> Dict[str, Any]:
     datos = await cz.cargar(cliente_id)
     uf = None
     try:
@@ -78,7 +95,8 @@ async def _armar(cliente_id: int, perfil: Dict[str, Any], con_estacionamiento: b
             uf = {"valor": hoy_uf[0], "fecha": hoy_uf[1].isoformat()}
     except Exception:
         logger.warning("Cotizar | no se pudo leer la UF del día: la cotización sale sin pesos")
-    return cz.armar(datos, perfil, uf, datetime.now(ZoneInfo("America/Santiago")).date(), con_estacionamiento, descuento, tipo_cliente)
+    recibidos = await _documentos_recibidos(cliente_id) if tipo_cliente else None
+    return cz.armar(datos, perfil, uf, datetime.now(ZoneInfo("America/Santiago")).date(), con_estacionamiento, descuento, tipo_cliente, con_bodega, descuento_estacionamiento, descuento_bodega, recibidos)
 
 
 def ventana_abierta(ultimo_entrante_en: Optional[str], ahora: Optional[datetime] = None) -> bool:
@@ -127,7 +145,7 @@ async def api_ver_cotizacion(cliente_id: int, request: Request):
         abierta = ventana_abierta((prospecto or {}).get("ultimo_entrante_en"))
         wa = {"destino": telefono, "disponible": bool(telefono) and abierta,
               "motivo": None if (telefono and abierta) else (MSG_SIN_TELEFONO if not telefono else MSG_FUERA_DE_VENTANA)}
-        return {"tipos_cliente": [{"valor": k, "nombre": n, "documentos": d} for k, (n, d) in cz.DOCUMENTOS_POR_TIPO.items()], "cotizacion": cot, "resumen": cz.filas_resumen(cot), "otros": cz.otros_costos(cot), "archivo": cz.nombre_archivo(cot),
+        return {"tipos_cliente": [{"valor": k, "nombre": n, "documentos": [texto for _, texto in d]} for k, (n, d) in cz.DOCUMENTOS_POR_TIPO.items()], "cotizacion": cot, "resumen": cz.filas_resumen(cot), "otros": cz.otros_costos(cot), "archivo": cz.nombre_archivo(cot),
                 "canales": {"correo": {"destino": cot["cliente"].get("correo"), "disponible": True}, "whatsapp": wa}, "historial": await _historial(cliente_id)}
     except Exception as e:
         return Response(content=mensaje_publico(e, "api_ver_cotizacion"), status_code=e.status_code if isinstance(e, AppError) else 500, media_type="text/plain")

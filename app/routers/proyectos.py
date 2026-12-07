@@ -11,7 +11,8 @@ from app.core.cache_proyectos import _cache_proyectos
 from app.core.errors import respuesta_error
 from app.core.permisos import _solo_admin
 from app.services import renta
-from app.services.proyectos import _PROYECTO_SELECT_PANEL, _aplicar_campos_proyecto
+from app.services.proyectos import _PROYECTO_SELECT_PANEL, _PROYECTO_SELECT_PANEL_SIN_BODEGA, _aplicar_campos_proyecto
+import httpx
 from fastapi import APIRouter, File, Request, Response, UploadFile
 from typing import Any, Dict, List
 
@@ -63,7 +64,12 @@ async def api_listar_proyectos(request: Request):
             if not de_empresa:
                 return []
             params["inmobiliaria_id"] = f"in.({','.join(str(i['id']) for i in de_empresa)})"
-    rows = await _supabase_request("GET", "/Proyecto", params=params) or []
+    try:
+        rows = await _supabase_request("GET", "/Proyecto", params=params) or []
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code not in (400, 404) or "valor_bodega_uf" not in (e.response.text or ""):
+            raise
+        rows = await _supabase_request("GET", "/Proyecto", params={**params, "select": _PROYECTO_SELECT_PANEL_SIN_BODEGA}) or []          # todavía no se corrió el SQL de la bodega: el listado sale como siempre
     arriendos = await renta.de_la_lista(p.get("id") for p in rows)           # solo los semi-nuevos arrendados traen la clave
     return [{**p, "renta": arriendos[p["id"]]} if p.get("id") in arriendos else p for p in rows]
 

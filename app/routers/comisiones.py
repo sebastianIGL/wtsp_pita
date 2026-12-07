@@ -126,6 +126,7 @@ async def api_enviar_documento_comisiones(usuario_id: str, request: Request):
         cuerpo = {}
     try:
         doc = await _documento(usuario_id, (cuerpo or {}).get("mes") if isinstance(cuerpo, dict) else None, perfil)
+        comisiones_documento.exigir_todo_definido(doc)                                  # sin todos los valores definidos por el administrador, no se envía
         destino = str(doc["vendedor"].get("correo") or "").strip()
         if not _CORREO.match(destino):
             raise AppError(f"{doc['vendedor']['nombre']} no tiene un correo válido en el CRM.", 400)

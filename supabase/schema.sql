@@ -54,6 +54,7 @@ CREATE TABLE public."Proyecto" (
   valor_reserva_clp           numeric,
   tiene_piloto                boolean DEFAULT false,
   valor_estacionamiento_uf    numeric,
+  valor_bodega_uf             numeric CHECK (valor_bodega_uf IS NULL OR valor_bodega_uf > 0),   -- vacío = el proyecto no ofrece bodega (SQL migraciones/2026-12-07_proyecto_bodega.sql)
   estacionamiento_obligatorio boolean DEFAULT false,
   entidades_no_aceptadas      text,
   notas                       text,

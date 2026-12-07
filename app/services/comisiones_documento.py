@@ -84,7 +84,20 @@ async def armar(usuario_id: str, mes: Optional[str], uf: Optional[Dict[str, Any]
                         "valor_uf": d.get("precio_uf"), "precio_final": bool(d.get("precio_final")), "regla": _regla_texto(d.get("regla")), "comision_uf": d["comision_uf"]}
                        for d in sorted(con, key=lambda d: (d.get("vendida_en") or "", d["cliente"]))],
             "total_uf": total, "total_pesos": _pesos(total, ufv), "sin_comision": len(filas_v) - len(con),
+            "pendientes": [{"cliente": cz._limpio(d["cliente"], 60), "proyecto": cz._limpio(d["proyecto"], 80), "motivo": d.get("motivo") or "falta la comisión del proyecto"}
+                           for d in filas_v if d.get("comision_uf") is None],
             "uf": {"valor": ufv, "fecha": str(uf.get("fecha") or "")} if ufv else None, "emitido": hoy.isoformat(), "emite": cz._limpio(emite) or None}
+
+
+def exigir_todo_definido(doc: Dict[str, Any]) -> None:
+    """Un documento solo se ENVÍA si todas las ventas confirmadas tienen su comisión calculada (descargarlo para revisarlo sí se puede). ``AppError`` 409 que dice qué falta."""
+    pend = doc.get("pendientes") or []
+    if not pend:
+        return
+    distintos = list(dict.fromkeys((p["proyecto"], p["motivo"]) for p in pend))[:3]
+    detalle = "; ".join(f"{proyecto} ({motivo})" for proyecto, motivo in distintos)
+    raise AppError(f"No se envió nada: {doc['vendedor']['nombre']} tiene {len(pend)} venta{'s' if len(pend) != 1 else ''} confirmada{'s' if len(pend) != 1 else ''} sin comisión definida por el administrador: {detalle}. "
+                   "Define la comisión del proyecto (o escribe el precio final de la venta) y vuelve a enviar.", 409)
 
 
 def asunto(doc: Dict[str, Any]) -> str:

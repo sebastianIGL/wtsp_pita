@@ -276,6 +276,10 @@
             <label class="block text-xs sidebar-text mb-1.5">Valor estacionamiento (UF)</label>
             <input id="f-estac-uf" type="number" step="0.1" min="0" placeholder="Ej: 15" class="w-full rounded-lg px-3 py-2 text-sm" />
           </div>
+          <div id="wrap-bodega-uf" class="hidden">
+            <label class="block text-xs sidebar-text mb-1.5" for="f-bodega-uf">Valor bodega (UF)</label>
+            <input id="f-bodega-uf" type="number" step="0.1" min="0" placeholder="Vacío = sin bodega" class="w-full rounded-lg px-3 py-2 text-sm" />
+          </div>
           <div class="flex items-center gap-6 pt-5">
             <label class="flex items-center gap-2 cursor-pointer select-none">
               <input id="f-tiene-piloto" type="checkbox" class="w-4 h-4 accent-violet-500 rounded" />
@@ -757,6 +761,7 @@
       try {
         const qs = inm._todos ? `empresa_id=${emp.id}` : `inmobiliaria_id=${inm.id}`
         _proyectosByInmobiliaria[cacheKey] = await api('GET', `/api/proyectos?${qs}`)
+        if (_proyectosByInmobiliaria[cacheKey].some(x => 'valor_bodega_uf' in x)) _bodegaEnBase = true          // la base ya tiene la columna de la bodega
       } catch (e) {
         _proyectosByInmobiliaria[cacheKey] = []
         toast('Error al cargar proyectos: ' + e.message, 'error')
@@ -1142,9 +1147,10 @@
   // ═══════════════════════════ PROYECTO — CRUD + imagen ═══════════════════════════
   let _editandoProyId = null
   let _imagenUrlActual = null
+  let _bodegaEnBase = false
 
   function _resetModalProyecto() {
-    ['f-nombre-proyecto','f-codigo','f-ubicacion','f-ahorro-minimo','f-reserva-clp','f-reserva-uf','f-estac-uf','f-notas']
+    ['f-nombre-proyecto','f-codigo','f-ubicacion','f-ahorro-minimo','f-reserva-clp','f-reserva-uf','f-estac-uf','f-bodega-uf','f-notas']
       .forEach(id => { const el = document.getElementById(id); if (el) el.value = '' })
     document.getElementById('f-tiene-piloto').checked = false
     document.getElementById('f-estac-obligatorio').checked = false
@@ -1191,6 +1197,7 @@
     _tab2Mode = null
     _resetModalProyecto()
     document.getElementById('modal-proyecto-titulo').textContent = 'Nuevo proyecto'
+    document.getElementById('wrap-bodega-uf').classList.toggle('hidden', !_bodegaEnBase)
     const btn2 = document.getElementById('tab-btn-2')
     btn2.disabled = true; btn2.style.opacity = '0.4'; btn2.style.cursor = 'not-allowed'
     if (_esAdmin) document.getElementById('seccion-imagen').classList.remove('hidden')
@@ -1211,6 +1218,9 @@
     document.getElementById('f-reserva-clp').value = row.valor_reserva_clp ?? ''
     document.getElementById('f-reserva-uf').value = row.valor_reserva_uf ?? ''
     document.getElementById('f-estac-uf').value = row.valor_estacionamiento_uf ?? ''
+    _bodegaEnBase = 'valor_bodega_uf' in row                                   // la columna existe (se corrió el SQL): recién ahí se muestra y se guarda
+    document.getElementById('wrap-bodega-uf').classList.toggle('hidden', !_bodegaEnBase)
+    document.getElementById('f-bodega-uf').value = row.valor_bodega_uf ?? ''
     document.getElementById('f-tiene-piloto').checked = !!row.tiene_piloto
     document.getElementById('f-estac-obligatorio').checked = !!row.estacionamiento_obligatorio
     document.getElementById('f-acepta-ds19').checked = !!row.acepta_ds19
@@ -1293,6 +1303,7 @@
       valor_reserva_clp: numOrNull('f-reserva-clp'),
       valor_reserva_uf: numOrNull('f-reserva-uf'),
       valor_estacionamiento_uf: numOrNull('f-estac-uf'),
+      ...(_bodegaEnBase ? { valor_bodega_uf: numOrNull('f-bodega-uf') } : {}),          // sin la columna en la base, no se manda (guardar el proyecto sigue igual que siempre)
       tiene_piloto: document.getElementById('f-tiene-piloto').checked,
       estacionamiento_obligatorio: document.getElementById('f-estac-obligatorio').checked,
       acepta_ds19: document.getElementById('f-acepta-ds19').checked,
