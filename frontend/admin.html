@@ -156,6 +156,11 @@
         <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
         Gasto
       </button>
+      <button onclick="mostrarTab('comisiones')" id="tab-comisiones"
+        class="tab-btn flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition w-full sidebar-text hover:text-violet-400">
+        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h-6m6 0v.01M9 11v.01M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z"/></svg>
+        Comisiones
+      </button>
       <div class="my-2 border-t header-border"></div>
       <button onclick="mostrarTab('logs')" id="tab-logs"
         class="tab-btn flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition w-full sidebar-text hover:text-violet-400">
@@ -519,6 +524,31 @@
       <p class="sidebar-text text-sm mt-1 mb-4">Con estos valores se calcula el costo. Los que dicen «por confirmar» son valores de partida: revísalos con tu factura de Anthropic y la tarifa de Meta para Chile y guárdalos.</p>
       <div id="gasto-tarifas" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
       <button onclick="guardarTarifasGasto()" id="gasto-guardar" class="mt-4 px-4 py-2 rounded-lg text-sm font-medium bg-violet-600 text-white hover:bg-violet-500 transition">Guardar y confirmar tarifas</button>
+    </div>
+  </div>
+
+  <!-- TAB: COMISIONES DE VENDEDORES -->
+  <div id="panel-comisiones" class="hidden">
+    <div class="mb-5">
+      <h2 class="text-xl font-semibold val-text">Comisiones de vendedores</h2>
+      <p class="sidebar-text text-sm mt-1"><b>Ganado</b> son los clientes en «Compra». <b>Proyección</b> es lo que se ganaría si se concretan los que están en «Aprobado» y «En evaluación»: se muestra aparte y no se suma. La venta cuenta para quien tiene hoy al cliente, con el valor de lista de su tipología.</p>
+    </div>
+    <div id="cv-estado" class="sidebar-text text-sm" role="status">Cargando…</div>
+    <div id="cv-contenido" class="hidden space-y-5">
+      <div class="glass rounded-2xl p-5 flex flex-wrap items-end gap-4">
+        <div><label class="block text-xs sidebar-text mb-1" for="cv-mes">Ganado en</label><select id="cv-mes" onchange="cargarComisionesVendedores()" class="rounded-lg px-3 py-2 text-sm"></select></div>
+        <div><label class="block text-xs sidebar-text mb-1" for="cv-uf">Valor UF ($)</label><input id="cv-uf" type="number" min="0" step="any" inputmode="decimal" oninput="dibujarComisionesVendedores()" class="rounded-lg px-3 py-2 text-sm w-36"></div>
+      </div>
+      <div class="glass rounded-2xl overflow-x-auto" id="cv-tabla"></div>
+      <div class="glass rounded-2xl p-5 overflow-x-auto">
+        <h3 class="text-base font-semibold val-text">Comisión de cada proyecto</h3>
+        <p class="sidebar-text text-sm mt-1 mb-3">Escribe la comisión como porcentaje del valor de la vivienda o como monto fijo en UF. Mientras un proyecto no la tenga, sus clientes aparecen «por confirmar» y no se suman. Para volver a dejarlo por confirmar, borra el número y guarda.</p>
+        <div class="flex flex-wrap items-center gap-4 mb-3">
+          <input id="cv-buscar" type="search" placeholder="Buscar proyecto…" aria-label="Buscar proyecto" autocomplete="off" oninput="dibujarProyectosComision()" class="rounded-lg px-3 py-2 text-sm w-64">
+          <label class="flex items-center gap-2 text-sm val-text cursor-pointer"><input id="cv-todos" type="checkbox" onchange="dibujarProyectosComision()" class="w-4 h-4"> Mostrar también proyectos sin clientes en estas etapas</label>
+        </div>
+        <div id="cv-proyectos"></div>
+      </div>
     </div>
   </div>
 
@@ -944,7 +974,7 @@
 
   // ── Tabs ─────────────────────────────────────────────────────────────────
   function mostrarTab(tab) {
-    ['tickets', 'usuarios', 'gasto', 'inmobiliarias', 'logs', 'plantillas', 'logswa', 'ejecutivos', 'scraping', 'subsidios'].forEach(t => {
+    ['tickets', 'usuarios', 'gasto', 'comisiones', 'inmobiliarias', 'logs', 'plantillas', 'logswa', 'ejecutivos', 'scraping', 'subsidios'].forEach(t => {
       const panelT = document.getElementById(`panel-${t}`); if (!panelT) return
       document.getElementById(`panel-${t}`).classList.toggle('hidden', t !== tab);
       const btn = document.getElementById(`tab-${t}`);
@@ -962,7 +992,72 @@
     if (tab === 'subsidios') cargarSubsidios();
     if (tab === 'tickets') montarTicketera();
     if (tab === 'gasto') cargarGasto();
+    if (tab === 'comisiones') cargarComisionesVendedores();
   }
+
+  // ── Comisiones de vendedores (owner y administradores; el servidor también lo exige) ──
+  const _CV_ETAPAS = [['compra', 'Ganado (Compra)'], ['aprobado', 'Proyección: Aprobado'], ['en_evaluacion', 'Proyección: En evaluación']]
+  const _CV_MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+  let _cv = null
+  let _cvUfCargada = false
+  const _cvNum = (n, d = 2) => new Intl.NumberFormat('es-CL', { minimumFractionDigits: d, maximumFractionDigits: d }).format(n)
+  const _cvUf = () => { const v = parseFloat(String(document.getElementById('cv-uf').value).replace(',', '.')); return Number.isFinite(v) && v > 0 ? v : null }
+  const _cvMonto = uf => { const peso = _cvUf(); return `${_cvNum(uf)} UF${peso ? `<span class="sidebar-text block text-xs">aprox. $${new Intl.NumberFormat('es-CL').format(Math.round(uf * peso))}</span>` : ''}` }
+  const _cvCaja = c => !c.clientes ? '<span class="sidebar-text">—</span>' : `<b class="val-text">${_cvMonto(c.comision_uf)}</b><span class="sidebar-text block text-xs">${c.clientes} cliente${c.clientes === 1 ? '' : 's'}${c.por_confirmar ? ` · ${c.por_confirmar} por confirmar` : ''}</span>`
+  function dibujarComisionesVendedores() {
+    if (!_cv) return
+    const filas = _cv.vendedores.map(v => `<tr class="trow border-b align-top"><td class="px-5 py-3 val-text"><b>${esc(v.nombre)}</b>
+        <details><summary class="sidebar-text text-xs cursor-pointer">Ver clientes</summary><ul class="text-xs mt-1 pl-4 list-disc max-w-md">${v.detalle.map(d => `<li>${esc(d.cliente)} · ${esc(d.proyecto)}${d.tipologia ? ' · ' + esc(d.tipologia) : ''} · ${esc(_CV_ETAPAS.find(e => e[0] === d.etapa)[1].replace('Proyección: ', '').replace('Ganado (Compra)', 'Compra'))}: ${d.comision_uf == null ? `<i>${esc(d.motivo)}</i>` : `<b>${_cvNum(d.comision_uf)} UF</b>`}</li>`).join('')}</ul></details></td>
+        ${_CV_ETAPAS.map(([k]) => `<td class="px-5 py-3 text-right">${_cvCaja(v.etapas[k])}</td>`).join('')}</tr>`).join('')
+    document.getElementById('cv-tabla').innerHTML = _cv.vendedores.length ? `<table class="w-full text-sm"><thead><tr class="thead-row text-xs uppercase tracking-wider border-b"><th class="text-left px-5 py-3">Vendedor</th>${_CV_ETAPAS.map(e => `<th class="text-right px-5 py-3">${e[1]}</th>`).join('')}</tr></thead><tbody>${filas}</tbody>
+      <tfoot><tr class="thead-row"><td class="px-5 py-3 val-text"><b>Total</b></td>${_CV_ETAPAS.map(([k]) => `<td class="px-5 py-3 text-right">${_cvCaja(_cv.totales[k])}</td>`).join('')}</tr></tfoot></table>` : '<p class="empty-text text-center py-10 text-sm">No hay clientes en «Compra», «Aprobado» ni «En evaluación».</p>'
+  }
+  function dibujarProyectosComision() {
+    if (!_cv) return
+    const q = document.getElementById('cv-buscar').value.trim().toLowerCase(), todos = document.getElementById('cv-todos').checked
+    const lista = _cv.proyectos.filter(p => (q ? p.nombre.toLowerCase().includes(q) : (todos || p.clientes > 0 || p.valor != null)))
+    const visibles = lista.slice(0, 60)
+    document.getElementById('cv-proyectos').innerHTML = visibles.length ? `<table class="w-full text-sm"><thead><tr class="thead-row text-xs uppercase tracking-wider border-b"><th class="text-left px-3 py-2">Proyecto</th><th class="text-right px-3 py-2">Clientes</th><th class="text-right px-3 py-2">Comisión</th><th class="text-left px-3 py-2">En</th><th></th><th class="text-left px-3 py-2">Estado</th></tr></thead><tbody>${visibles.map(p => `
+      <tr class="trow border-b" data-proyecto="${esc(p.proyecto_id)}"><td class="px-3 py-2 val-text">${esc(p.nombre)}</td><td class="px-3 py-2 text-right val-text">${p.clientes}</td>
+        <td class="px-3 py-2 text-right"><input type="number" min="0" step="any" inputmode="decimal" data-campo="valor" value="${p.valor == null ? '' : esc(p.valor)}" aria-label="Comisión de ${esc(p.nombre)}" class="rounded-lg px-2 py-1 text-sm w-24 text-right"></td>
+        <td class="px-3 py-2"><select data-campo="tipo" aria-label="La comisión de ${esc(p.nombre)} es en" class="rounded-lg px-2 py-1 text-sm"><option value="pct"${p.tipo === 'uf' ? '' : ' selected'}>%</option><option value="uf"${p.tipo === 'uf' ? ' selected' : ''}>UF</option></select></td>
+        <td class="px-3 py-2"><button type="button" data-guardar class="text-xs px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-medium transition">Guardar</button></td>
+        <td class="px-3 py-2 text-xs">${p.valor == null ? '<b class="text-amber-500">Por confirmar</b>' : `<span class="sidebar-text">Confirmada${p.actualizado_por ? ' por ' + esc(p.actualizado_por) : ''}</span>`}</td></tr>`).join('')}</tbody></table>${lista.length > visibles.length ? `<p class="sidebar-text text-xs mt-2">Se muestran ${visibles.length} de ${lista.length}: usa el buscador para encontrar los demás.</p>` : ''}`
+      : '<p class="empty-text text-center py-6 text-sm">No hay proyectos que coincidan.</p>'
+  }
+  async function cargarComisionesVendedores() {
+    const estado = document.getElementById('cv-estado'), mes = document.getElementById('cv-mes').value
+    try {
+      if (!_cvUfCargada) {                                   // el valor de la UF del día, para ver los montos también en pesos
+        _cvUfCargada = true
+        try { const r = await fetch('/api/uf', { headers: authHeaders() }); const u = r.ok ? await r.json() : null; if (u && u.valor) document.getElementById('cv-uf').value = u.valor } catch (e) { /* sin UF: se escribe a mano */ }
+      }
+      const res = await fetch('/api/comisiones/vendedores' + (mes ? `?mes=${encodeURIComponent(mes)}` : ''), { headers: authHeaders() })
+      if (!res.ok) throw new Error(await res.text())
+      const d = await res.json()
+      if (!d.disponible) { estado.textContent = 'Todavía falta preparar la base de datos para las comisiones por proyecto.'; estado.classList.remove('hidden'); return }
+      _cv = d
+      const sel = document.getElementById('cv-mes')
+      sel.innerHTML = '<option value="">Todas las ventas</option>' + d.meses.map(m => `<option value="${esc(m)}">${esc(_CV_MESES[Number(m.slice(5)) - 1] + ' ' + m.slice(0, 4))}</option>`).join('')
+      sel.value = d.mes || ''
+      estado.classList.add('hidden'); document.getElementById('cv-contenido').classList.remove('hidden')
+      dibujarComisionesVendedores(); dibujarProyectosComision()
+    } catch (e) { estado.textContent = 'No se pudieron cargar las comisiones: ' + (e.message || 'error'); estado.classList.remove('hidden') }
+  }
+  async function guardarComisionProyecto(fila, boton) {
+    const valor = fila.querySelector('[data-campo="valor"]').value, tipo = fila.querySelector('[data-campo="tipo"]').value
+    boton.disabled = true; boton.textContent = 'Guardando…'
+    try {
+      const res = await fetch(`/api/comisiones/vendedores/proyectos/${encodeURIComponent(fila.dataset.proyecto)}`, { method: 'PUT', headers: authHeaders(), body: JSON.stringify({ tipo, valor }) })
+      if (!res.ok) throw new Error(await res.text())
+      await cargarComisionesVendedores()
+      toast('Comisión guardada')
+    } catch (e) { boton.disabled = false; boton.textContent = 'Guardar'; fila.lastElementChild.innerHTML = `<span class="text-red-400">${esc(e.message || 'No se pudo guardar')}</span>` }
+  }
+  document.getElementById('cv-proyectos').addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-guardar]')
+    if (b) guardarComisionProyecto(b.closest('tr'), b)
+  })
 
   // ── Ejecutivos bancarios ──────────────────────────────────────────────────
   let _editandoEjecId = null
