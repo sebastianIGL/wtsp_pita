@@ -14,7 +14,7 @@ from app.clients.supabase_auth import _get_usuario_actual
 from app.core.config import get_settings
 from app.core.errors import AppError, mensaje_publico
 from app.core.permisos import _solo_admin
-from app.services import comisiones, comisiones_documento, comisiones_vendedores
+from app.services import comisiones, comisiones_documento, comisiones_excel, comisiones_vendedores
 from app.services import uf as servicio_uf
 
 logger = logging.getLogger("wtsp_pita")
@@ -112,9 +112,32 @@ async def api_documento_comisiones(usuario_id: str, request: Request):
         return Response(content=mensaje_publico(e, "api_documento_comisiones"), status_code=e.status_code if isinstance(e, AppError) else 500, media_type="text/plain")
 
 
+_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+async def _estimador(usuario_id: str, mes, perfil):
+    return await comisiones_excel.armar(usuario_id, mes or None, await _uf_del_dia(), datetime.now(ZoneInfo("America/Santiago")).date(), perfil.get("nombre"))
+
+
+@router.get("/api/comisiones/vendedores/{usuario_id}/excel")
+async def api_excel_comisiones(usuario_id: str, request: Request):
+    """El estimador de comisión de un vendedor en Excel (con fórmulas, como la planilla del dueño): ``?mes=AAAA-MM`` o todas las ventas confirmadas."""
+    perfil = await _get_usuario_actual(request)
+    if not perfil:
+        return Response(content="Unauthorized", status_code=401)
+    if not _solo_admin(perfil):
+        return Response(content=_SOLO_ADMIN, status_code=403, media_type="text/plain")
+    try:
+        datos = await _estimador(usuario_id, request.query_params.get("mes"), perfil)
+        return Response(content=comisiones_excel.generar_xlsx(datos), media_type=_XLSX,
+                        headers={"Content-Disposition": f'attachment; filename="{comisiones_excel.nombre_archivo(datos)}"', "Cache-Control": "no-store"})
+    except Exception as e:
+        return Response(content=mensaje_publico(e, "api_excel_comisiones"), status_code=e.status_code if isinstance(e, AppError) else 500, media_type="text/plain")
+
+
 @router.post("/api/comisiones/vendedores/{usuario_id}/enviar")
 async def api_enviar_documento_comisiones(usuario_id: str, request: Request):
-    """Envía ese PDF por correo al vendedor (al correo que tiene en el CRM), desde la cuenta de quien lo envía."""
+    """Envía ese PDF por correo al vendedor (al correo que tiene en el CRM), desde la cuenta de quien lo envía, con el estimador en Excel si ya están cargados los planes de la planilla."""
     perfil = await _get_usuario_actual(request)
     if not perfil:
         return Response(content="Unauthorized", status_code=401)
@@ -137,13 +160,19 @@ async def api_enviar_documento_comisiones(usuario_id: str, request: Request):
             raise AppError("Tu usuario no tiene un correo configurado para enviar. Pídele a otro administrador que lo agregue.", 400)
         remitente = f"{perfil.get('nombre') or 'QueSubsidio'} <{alias}>" if "<" not in alias else alias
         asunto = comisiones_documento.asunto(doc)
+        adjuntos = [{"filename": comisiones_documento.nombre_archivo(doc), "content": comisiones_documento.generar_pdf(doc), "content_type": "application/pdf"}]
+        try:                                                                           # el estimador va si hay planes cargados; si no, sale solo el PDF
+            datos = await _estimador(usuario_id, (cuerpo or {}).get("mes") if isinstance(cuerpo, dict) else None, perfil)
+            adjuntos.append({"filename": comisiones_excel.nombre_archivo(datos), "content": comisiones_excel.generar_xlsx(datos), "content_type": _XLSX})
+        except AppError as e:
+            if e.status_code != 503:
+                raise
         try:
-            await _gmail_send(from_addr=remitente, to=[destino], subject=asunto, html=comisiones_documento.html_correo(doc),
-                              attachments=[{"filename": comisiones_documento.nombre_archivo(doc), "content": comisiones_documento.generar_pdf(doc), "content_type": "application/pdf"}])
+            await _gmail_send(from_addr=remitente, to=[destino], subject=asunto, html=comisiones_documento.html_correo(doc, con_excel=len(adjuntos) > 1), attachments=adjuntos)
         except Exception as e:
             await comisiones_documento.registrar_envio(destino, asunto, False, type(e).__name__)
             raise
         await comisiones_documento.registrar_envio(destino, asunto, True, None)
-        return {"ok": True, "destino": destino, "ventas": len(doc["ventas"]), "total_uf": doc["total_uf"]}
+        return {"ok": True, "destino": destino, "ventas": len(doc["ventas"]), "total_uf": doc["total_uf"], "excel": len(adjuntos) > 1}
     except Exception as e:
         return Response(content=mensaje_publico(e, "api_enviar_documento_comisiones"), status_code=e.status_code if isinstance(e, AppError) else 500, media_type="text/plain")

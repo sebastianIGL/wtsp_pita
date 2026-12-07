@@ -383,12 +383,14 @@ CREATE TABLE public."PlanComision" (
   clave      text PRIMARY KEY,
   nombre     text NOT NULL,
   ticket_uf  numeric NOT NULL CHECK (ticket_uf > 0),
-  porcentaje numeric NOT NULL CHECK (porcentaje >= 0 AND porcentaje <= 100),
-  bono_2_clp numeric CHECK (bono_2_clp IS NULL OR bono_2_clp >= 0),
+  porcentaje numeric NOT NULL CHECK (porcentaje >= 0 AND porcentaje <= 100),   -- el % efectivo: porcentaje_comision × porcentaje_broker ÷ 100
+  bono_2_clp numeric CHECK (bono_2_clp IS NULL OR bono_2_clp >= 0),            -- ya no se usa: el bono es uno por cada 3 ventas completas (bono_3_clp)
   bono_3_clp numeric CHECK (bono_3_clp IS NULL OR bono_3_clp >= 0),
   condicion  text,
   orden      int NOT NULL DEFAULT 0,
-  activo     boolean NOT NULL DEFAULT true
+  activo     boolean NOT NULL DEFAULT true,
+  porcentaje_comision numeric CHECK (porcentaje_comision IS NULL OR (porcentaje_comision > 0 AND porcentaje_comision <= 100)),   -- «%» de la planilla: lo que paga la inmobiliaria sobre el ticket
+  porcentaje_broker   numeric CHECK (porcentaje_broker   IS NULL OR (porcentaje_broker   > 0 AND porcentaje_broker   <= 100))    -- «% Comisión Broker»: la parte que gana quien vende
 );
 CREATE TABLE public."PlanComisionAsignacion" (
   id              bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

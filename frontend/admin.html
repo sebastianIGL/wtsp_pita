@@ -531,7 +531,7 @@
   <div id="panel-comisiones" class="hidden">
     <div class="mb-5">
       <h2 class="text-xl font-semibold val-text">Comisiones de vendedores</h2>
-      <p class="sidebar-text text-sm mt-1"><b>Ganado</b> son los clientes en «Compra». <b>Proyección</b> es lo que se ganaría si se concretan los que están en «Aprobado» y «En evaluación»: se muestra aparte y no se suma. La venta cuenta para quien tiene hoy al cliente, con el valor de lista de su tipología.</p>
+      <p class="sidebar-text text-sm mt-1"><b>Ganado</b> son los clientes en «Compra» que confirmas aquí. <b>Proyección</b> es lo que se ganaría si se concretan los que están en «Aprobado» y «En evaluación»: se muestra aparte y no se suma. La venta cuenta para quien tiene hoy al cliente. Si hay planilla de comisiones cargada, la comisión de cada venta sale de ella (ticket × % × % del broker) y el <b>bono se gana cada 3 ventas completas</b> de un mismo proyecto; cada vendedor tiene su <b>estimador en Excel</b>, que se recalcula con la UF y las ventas que escribas.</p>
     </div>
     <div id="cv-estado" class="sidebar-text text-sm" role="status">Cargando…</div>
     <div id="cv-contenido" class="hidden space-y-5">
@@ -551,7 +551,7 @@
       <div class="glass rounded-2xl overflow-x-auto" id="cv-tabla"></div>
       <div class="glass rounded-2xl p-5 overflow-x-auto">
         <h3 class="text-base font-semibold val-text">Comisión de cada proyecto</h3>
-        <p class="sidebar-text text-sm mt-1 mb-3">Escribe la comisión como porcentaje del valor de la vivienda o como monto fijo en UF. Mientras un proyecto no la tenga, sus clientes aparecen «por confirmar» y no se suman. Para volver a dejarlo por confirmar, borra el número y guarda.</p>
+        <p class="sidebar-text text-sm mt-1 mb-3">Los proyectos de la planilla ya traen su comisión («Según la planilla»). Escribir una aquí —como porcentaje del valor de la vivienda o monto fijo en UF— la reemplaza solo para ese proyecto. Un proyecto sin planilla ni comisión aparece «por confirmar» y sus ventas no se suman. Para volver a la planilla (o a «por confirmar»), borra el número y guarda.</p>
         <div class="flex flex-wrap items-center gap-4 mb-3">
           <input id="cv-buscar" type="search" placeholder="Buscar proyecto…" aria-label="Buscar proyecto" autocomplete="off" oninput="dibujarProyectosComision()" class="rounded-lg px-3 py-2 text-sm w-64">
           <label class="flex items-center gap-2 text-sm val-text cursor-pointer"><input id="cv-todos" type="checkbox" onchange="dibujarProyectosComision()" class="w-4 h-4"> Mostrar también proyectos sin clientes en estas etapas</label>
@@ -1014,22 +1014,25 @@
   const _cvUf = () => { const v = parseFloat(String(document.getElementById('cv-uf').value).replace(',', '.')); return Number.isFinite(v) && v > 0 ? v : null }
   const _cvMonto = uf => { const peso = _cvUf(); return `${_cvNum(uf)} UF${peso ? `<span class="sidebar-text block text-xs">aprox. $${new Intl.NumberFormat('es-CL').format(Math.round(uf * peso))}</span>` : ''}` }
   const _cvCaja = c => !c.clientes ? '<span class="sidebar-text">—</span>' : `<b class="val-text">${_cvMonto(c.comision_uf)}</b><span class="sidebar-text block text-xs">${c.clientes} cliente${c.clientes === 1 ? '' : 's'}${c.por_confirmar ? ` · ${c.por_confirmar} por confirmar` : ''}</span>`
+  const _cvPesos = n => '$' + new Intl.NumberFormat('es-CL').format(Math.round(n))
+  const _cvBonos = clp => clp > 0 ? `<span class="block text-xs text-emerald-500">+ bonos ${_cvPesos(clp)}</span>` : ''
+  const _cvBonoDetalle = b => `<li>Bono ${esc(b.plan)}: ${b.ventas} venta${b.ventas === 1 ? '' : 's'} → ${b.cantidad ? `<b>${b.cantidad} bono${b.cantidad === 1 ? '' : 's'} de ${_cvPesos(b.bono_clp)} = ${_cvPesos(b.total_clp)}</b>` : 'aún sin bono'} <span class="sidebar-text">· faltan ${b.cada - (b.ventas % b.cada)} para el siguiente</span></li>`
   const _cvConDocumento = v => !!v.usuario_id && v.etapas.compra.clientes - v.etapas.compra.por_confirmar > 0          // al menos una venta confirmada con comisión
   const _cvPeriodo = () => { const s = document.getElementById('cv-mes'); return s.value ? s.selectedOptions[0].textContent : 'todas las ventas confirmadas' }
-  async function descargarDocumentoComisiones(uid, boton) {
+  async function descargarDocumentoComisiones(uid, boton, que = 'documento') {
     const mes = document.getElementById('cv-mes').value
     boton.disabled = true
     try {
-      const res = await fetch(`/api/comisiones/vendedores/${encodeURIComponent(uid)}/documento${mes ? `?mes=${encodeURIComponent(mes)}` : ''}`, { headers: authHeaders() })
+      const res = await fetch(`/api/comisiones/vendedores/${encodeURIComponent(uid)}/${que}${mes ? `?mes=${encodeURIComponent(mes)}` : ''}`, { headers: authHeaders() })
       if (!res.ok) throw new Error(await res.text())
-      const archivo = (/filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '') || [])[1] || 'Comisiones.pdf'
+      const archivo = (/filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '') || [])[1] || (que === 'excel' ? 'Estimador_Comisiones.xlsx' : 'Comisiones.pdf')
       const a = document.createElement('a'); a.href = URL.createObjectURL(await res.blob()); a.download = archivo
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000)
     } catch (e) { toast(e.message || 'No se pudo generar el documento', 'error') } finally { boton.disabled = false }
   }
   async function enviarDocumentoComisiones(uid, nombre, boton) {
     const mes = document.getElementById('cv-mes').value
-    if (!confirm(`¿Enviar a ${nombre} el detalle de sus comisiones de ${_cvPeriodo()}? Le llegará por correo, con el PDF adjunto.`)) return
+    if (!confirm(`¿Enviar a ${nombre} el detalle de sus comisiones de ${_cvPeriodo()}? Le llegará por correo, con el PDF adjunto${_cv && _cv.planes ? ' y el estimador en Excel' : ''}.`)) return
     boton.disabled = true; const antes = boton.textContent; boton.textContent = 'Enviando…'
     try {
       const res = await fetch(`/api/comisiones/vendedores/${encodeURIComponent(uid)}/enviar`, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ mes: mes || null }) })
@@ -1040,14 +1043,14 @@
   function dibujarComisionesVendedores() {
     if (!_cv) return
     const filas = _cv.vendedores.map(v => `<tr class="trow border-b align-top"><td class="px-5 py-3 val-text"><b>${esc(v.nombre)}</b>
-        <details><summary class="sidebar-text text-xs cursor-pointer">Ver clientes</summary><ul class="text-xs mt-1 pl-4 list-disc max-w-md">${v.detalle.map(d => `<li>${esc(d.cliente)} · ${esc(d.proyecto)}${d.tipologia ? ' · ' + esc(d.tipologia) : ''} · ${esc(_CV_ROTULO[d.etapa])}${d.precio_final ? ` (precio final ${_cvNum(d.precio_uf)} UF)` : ''}: ${d.comision_uf == null ? `<i>${esc(d.motivo)}</i>` : `<b>${_cvNum(d.comision_uf)} UF</b>`}${d.etapa === 'compra' ? ` <span class="sidebar-text">· confirmada${d.confirmada_por ? ' por ' + esc(d.confirmada_por) : ''}</span> <button type="button" data-quitar="${esc(d.cliente_id)}" class="underline text-xs sidebar-text hover:text-red-400">quitar</button>` : ''}</li>`).join('')}</ul></details></td>
-        ${_CV_ETAPAS.map(([k]) => `<td class="px-5 py-3 text-right">${_cvCaja(v.etapas[k])}</td>`).join('')}
-        <td class="px-5 py-3 whitespace-nowrap">${_cvConDocumento(v) ? `<button type="button" data-descargar="${esc(v.usuario_id)}" data-nombre="${esc(v.nombre)}" class="text-xs px-3 py-1.5 rounded-lg glass sidebar-text hover:text-violet-400 transition">Descargar PDF</button>
+        <details><summary class="sidebar-text text-xs cursor-pointer">Ver clientes</summary><ul class="text-xs mt-1 pl-4 list-disc max-w-md">${v.detalle.map(d => `<li>${esc(d.cliente)} · ${esc(d.proyecto)}${d.tipologia ? ' · ' + esc(d.tipologia) : ''} · ${esc(_CV_ROTULO[d.etapa])}${d.precio_final ? ` (precio final ${_cvNum(d.precio_uf)} UF)` : ''}: ${d.comision_uf == null ? `<i>${esc(d.motivo)}</i>` : `<b>${_cvNum(d.comision_uf)} UF</b>`}${d.etapa === 'compra' ? ` <span class="sidebar-text">· confirmada${d.confirmada_por ? ' por ' + esc(d.confirmada_por) : ''}</span> <button type="button" data-quitar="${esc(d.cliente_id)}" class="underline text-xs sidebar-text hover:text-red-400">quitar</button>` : ''}</li>`).join('')}${(v.bonos || []).map(_cvBonoDetalle).join('')}</ul></details></td>
+        ${_CV_ETAPAS.map(([k]) => `<td class="px-5 py-3 text-right">${_cvCaja(v.etapas[k])}${k === 'compra' ? _cvBonos(v.bonos_clp) : ''}</td>`).join('')}
+        <td class="px-5 py-3 whitespace-nowrap">${_cv.planes && v.usuario_id ? `<button type="button" data-excel="${esc(v.usuario_id)}" class="text-xs px-3 py-1.5 rounded-lg glass sidebar-text hover:text-violet-400 transition mr-1" title="Estimador de comisión con fórmulas: cambia la UF o las ventas y se recalcula">Descargar Excel</button>` : ''}${_cvConDocumento(v) ? `<button type="button" data-descargar="${esc(v.usuario_id)}" data-nombre="${esc(v.nombre)}" class="text-xs px-3 py-1.5 rounded-lg glass sidebar-text hover:text-violet-400 transition">Descargar PDF</button>
           ${v.etapas.compra.por_confirmar > 0
             ? `<button type="button" disabled title="Define la comisión del proyecto (o el precio final de la venta) antes de enviar" class="text-xs px-3 py-1.5 rounded-lg bg-violet-600 text-white font-medium ml-1 opacity-40 cursor-not-allowed">Enviar por correo</button><span class="block text-xs text-amber-500 mt-1">Falta definir ${v.etapas.compra.por_confirmar} comisión${v.etapas.compra.por_confirmar === 1 ? '' : 'es'}: no se puede enviar</span>`
-            : `<button type="button" data-enviar="${esc(v.usuario_id)}" data-nombre="${esc(v.nombre)}" class="text-xs px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-medium transition ml-1">Enviar por correo</button>`}` : '<span class="sidebar-text text-xs">Sin ventas confirmadas con comisión</span>'}</td></tr>`).join('')
+            : `<button type="button" data-enviar="${esc(v.usuario_id)}" data-nombre="${esc(v.nombre)}" class="text-xs px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-medium transition ml-1">Enviar por correo</button>`}` : (_cv.planes && v.usuario_id ? '' : '<span class="sidebar-text text-xs">Sin ventas confirmadas con comisión</span>')}</td></tr>`).join('')
     document.getElementById('cv-tabla').innerHTML = _cv.vendedores.length ? `<table class="w-full text-sm"><thead><tr class="thead-row text-xs uppercase tracking-wider border-b"><th class="text-left px-5 py-3">Vendedor</th>${_CV_ETAPAS.map(e => `<th class="text-right px-5 py-3">${e[1]}</th>`).join('')}<th class="text-left px-5 py-3">Documento</th></tr></thead><tbody>${filas}</tbody>
-      <tfoot><tr class="thead-row"><td class="px-5 py-3 val-text"><b>Total</b></td>${_CV_ETAPAS.map(([k]) => `<td class="px-5 py-3 text-right">${_cvCaja(_cv.totales[k])}</td>`).join('')}<td></td></tr></tfoot></table>` : '<p class="empty-text text-center py-10 text-sm">No hay clientes en «Compra», «Aprobado» ni «En evaluación».</p>'
+      <tfoot><tr class="thead-row"><td class="px-5 py-3 val-text"><b>Total</b></td>${_CV_ETAPAS.map(([k]) => `<td class="px-5 py-3 text-right">${_cvCaja(_cv.totales[k])}${k === 'compra' ? _cvBonos(_cv.totales.bonos_clp) : ''}</td>`).join('')}<td></td></tr></tfoot></table>` : '<p class="empty-text text-center py-10 text-sm">No hay clientes en «Compra», «Aprobado» ni «En evaluación».</p>'
   }
   function dibujarVentasPorConfirmar() {
     if (!_cv) return
@@ -1097,12 +1100,12 @@
     const q = document.getElementById('cv-buscar').value.trim().toLowerCase(), todos = document.getElementById('cv-todos').checked
     const lista = _cv.proyectos.filter(p => (q ? p.nombre.toLowerCase().includes(q) : (todos || p.clientes > 0 || p.valor != null)))
     const visibles = lista.slice(0, 60)
-    document.getElementById('cv-proyectos').innerHTML = visibles.length ? `<table class="w-full text-sm"><thead><tr class="thead-row text-xs uppercase tracking-wider border-b"><th class="text-left px-3 py-2">Proyecto</th><th class="text-right px-3 py-2">Clientes</th><th class="text-right px-3 py-2">Comisión</th><th class="text-left px-3 py-2">En</th><th></th><th class="text-left px-3 py-2">Estado</th></tr></thead><tbody>${visibles.map(p => `
+    document.getElementById('cv-proyectos').innerHTML = visibles.length ? `<table class="w-full text-sm"><thead><tr class="thead-row text-xs uppercase tracking-wider border-b"><th class="text-left px-3 py-2">Proyecto</th><th class="text-right px-3 py-2">Clientes</th><th class="text-right px-3 py-2">Comisión propia</th><th class="text-left px-3 py-2">En</th><th></th><th class="text-left px-3 py-2">Estado</th></tr></thead><tbody>${visibles.map(p => `
       <tr class="trow border-b" data-proyecto="${esc(p.proyecto_id)}"><td class="px-3 py-2 val-text">${esc(p.nombre)}</td><td class="px-3 py-2 text-right val-text">${p.clientes}</td>
         <td class="px-3 py-2 text-right"><input type="number" min="0" step="any" inputmode="decimal" data-campo="valor" value="${p.valor == null ? '' : esc(p.valor)}" aria-label="Comisión de ${esc(p.nombre)}" class="rounded-lg px-2 py-1 text-sm w-24 text-right"></td>
         <td class="px-3 py-2"><select data-campo="tipo" aria-label="La comisión de ${esc(p.nombre)} es en" class="rounded-lg px-2 py-1 text-sm"><option value="pct"${p.tipo === 'uf' ? '' : ' selected'}>%</option><option value="uf"${p.tipo === 'uf' ? ' selected' : ''}>UF</option></select></td>
         <td class="px-3 py-2"><button type="button" data-guardar class="text-xs px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-medium transition">Guardar</button></td>
-        <td class="px-3 py-2 text-xs">${p.valor == null ? '<b class="text-amber-500">Por confirmar</b>' : `<span class="sidebar-text">Confirmada${p.actualizado_por ? ' por ' + esc(p.actualizado_por) : ''}</span>`}</td></tr>`).join('')}</tbody></table>${lista.length > visibles.length ? `<p class="sidebar-text text-xs mt-2">Se muestran ${visibles.length} de ${lista.length}: usa el buscador para encontrar los demás.</p>` : ''}`
+        <td class="px-3 py-2 text-xs">${p.valor != null ? `<span class="sidebar-text">Confirmada${p.actualizado_por ? ' por ' + esc(p.actualizado_por) : ''}</span>${p.plan ? `<span class="sidebar-text block">Reemplaza la de la planilla (${esc(p.plan)})</span>` : ''}` : p.plan ? `<span class="text-emerald-500">Según la planilla</span><span class="sidebar-text block">${esc(p.plan)}</span>` : '<b class="text-amber-500">Por confirmar</b>'}</td></tr>`).join('')}</tbody></table>${lista.length > visibles.length ? `<p class="sidebar-text text-xs mt-2">Se muestran ${visibles.length} de ${lista.length}: usa el buscador para encontrar los demás.</p>` : ''}`
       : '<p class="empty-text text-center py-6 text-sm">No hay proyectos que coincidan.</p>'
   }
   async function cargarComisionesVendedores() {
@@ -1140,8 +1143,9 @@
     else if (t) confirmarTodasLasVentas(t)
   })
   document.getElementById('cv-tabla').addEventListener('click', e => {
-    const q = e.target.closest && e.target.closest('[data-quitar]'), d = e.target.closest && e.target.closest('[data-descargar]'), n = e.target.closest && e.target.closest('[data-enviar]')
+    const q = e.target.closest && e.target.closest('[data-quitar]'), d = e.target.closest && e.target.closest('[data-descargar]'), n = e.target.closest && e.target.closest('[data-enviar]'), x = e.target.closest && e.target.closest('[data-excel]')
     if (q) quitarConfirmacion(q.dataset.quitar)
+    else if (x) descargarDocumentoComisiones(x.dataset.excel, x, 'excel')
     else if (d) descargarDocumentoComisiones(d.dataset.descargar, d)
     else if (n) enviarDocumentoComisiones(n.dataset.enviar, n.dataset.nombre, n)
   })

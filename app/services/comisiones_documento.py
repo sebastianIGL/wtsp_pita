@@ -79,11 +79,17 @@ async def armar(usuario_id: str, mes: Optional[str], uf: Optional[Dict[str, Any]
         raise AppError(f"{filas[0].get('nombre') or 'Esa persona'} no tiene ventas confirmadas con comisión definida en {periodo_texto(mes)}.", 409)
     ufv = float(uf["valor"]) if uf and uf.get("valor") else None
     total = round(sum(d["comision_uf"] for d in con), 2)
+    bonos = [dict(b) for b in (v or {}).get("bonos") or [] if b["cantidad"] > 0]    # solo los ya ganados: un bono por cada 3 ventas completas de un mismo proyecto de la planilla (en pesos)
+    bonos_clp = sum(b["total_clp"] for b in bonos)
+    con_bonos = None
+    if bonos_clp:
+        base_clp = cz.clp_aprox(total, ufv)
+        con_bonos = cz.fmt_clp(base_clp + bonos_clp) if base_clp is not None else None
     return {"vendedor": {"nombre": cz._limpio(filas[0].get("nombre")) or "Vendedor", "correo": filas[0].get("correo")}, "mes": mes, "periodo": periodo_texto(mes),
             "ventas": [{"fecha": d.get("vendida_en"), "cliente": cz._limpio(d["cliente"], 60), "proyecto": cz._limpio(d["proyecto"], 80), "tipologia": cz._limpio(d.get("tipologia") or "", 40) or None,
                         "valor_uf": d.get("precio_uf"), "precio_final": bool(d.get("precio_final")), "regla": _regla_texto(d.get("regla")), "comision_uf": d["comision_uf"]}
                        for d in sorted(con, key=lambda d: (d.get("vendida_en") or "", d["cliente"]))],
-            "total_uf": total, "total_pesos": _pesos(total, ufv), "sin_comision": len(filas_v) - len(con),
+            "total_uf": total, "total_pesos": _pesos(total, ufv), "bonos": bonos, "bonos_clp": bonos_clp, "total_con_bonos": con_bonos, "sin_comision": len(filas_v) - len(con),
             "pendientes": [{"cliente": cz._limpio(d["cliente"], 60), "proyecto": cz._limpio(d["proyecto"], 80), "motivo": d.get("motivo") or "falta la comisión del proyecto"}
                            for d in filas_v if d.get("comision_uf") is None],
             "uf": {"valor": ufv, "fecha": str(uf.get("fecha") or "")} if ufv else None, "emitido": hoy.isoformat(), "emite": cz._limpio(emite) or None}
@@ -109,9 +115,12 @@ def nombre_archivo(doc: Dict[str, Any]) -> str:
     return re.sub(r"[^A-Za-z0-9]+", "_", base).strip("_")[:80] + ".pdf"
 
 
-def html_correo(doc: Dict[str, Any]) -> str:
+def html_correo(doc: Dict[str, Any], con_excel: bool = False) -> str:
     n = len(doc["ventas"])
     pesos = f" (aprox. {_xml(doc['total_pesos'])})" if doc.get("total_pesos") else ""
+    bonos = (f'<p style="margin:0 0 14px;">Además, ganaste <b>{_xml(cz.fmt_clp(doc["bonos_clp"]))}</b> en bonos (uno por cada {cv.BONO_CADA} ventas completas de un mismo proyecto)'
+             f'{"; en total, aprox. <b>" + _xml(doc["total_con_bonos"]) + "</b>" if doc.get("total_con_bonos") else ""}.</p>') if doc.get("bonos_clp") else ""
+    excel = '<p style="margin:0 0 14px;">Con el Excel adjunto puedes estimar cuánto ganarías con más ventas: cambia la UF o el número de ventas y se recalcula solo.</p>' if con_excel else ""
     firma = f"<br><br>{_xml(doc['emite'])}" if doc.get("emite") else ""
     pendiente = f'<p style="font-size:12px;color:#8a5a00;">{doc["sin_comision"]} venta(s) confirmada(s) todavía no tiene(n) comisión definida y no está(n) incluida(s).</p>' if doc.get("sin_comision") else ""
     return f"""
@@ -119,7 +128,7 @@ def html_correo(doc: Dict[str, Any]) -> str:
       <h2 style="color:#1e3a5f;margin-bottom:4px;">Tus comisiones</h2>
       <p style="margin:0 0 14px;">Hola {_xml(doc['vendedor']['nombre'])}, te enviamos el detalle de tus comisiones de <b>{_xml(doc['periodo'])}</b>: {n} venta{'s' if n != 1 else ''} confirmada{'s' if n != 1 else ''},
         con un total de <b>{_xml(_uf2(doc['total_uf']))}</b>{pesos}. El detalle va en el PDF adjunto.</p>
-      {pendiente}
+      {bonos}{excel}{pendiente}
       <p style="font-size:12px;color:#777;">{_xml(NOTA)}</p>
       <p style="font-size:14px;">Cualquier duda, responde este correo.{firma}</p>
     </div>"""
@@ -177,6 +186,18 @@ def generar_pdf(doc: Dict[str, Any]) -> bytes:
                                ("BACKGROUND", (0, -1), (-1, -1), tenue), ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
                                ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4)]))
     historia.append(tabla)
+    if doc.get("bonos"):
+        fb: List[List[Any]] = [[P("Bonos (un bono por cada %d ventas completas)" % cv.BONO_CADA, cab), P("Ventas", cab_der), P("Bonos ganados", cab_der), P("Bono", cab_der), P("Total", cab_der)]]
+        for b in doc["bonos"]:
+            fb.append([P(b["plan"]), P(b["ventas"], derecha), P(b["cantidad"], derecha), P(cz.fmt_clp(b["bono_clp"]), derecha), P(cz.fmt_clp(b["total_clp"]), derecha)])
+        fb.append([P("Total de bonos", ParagraphStyle("tb", parent=base, fontName="Helvetica-Bold", textColor=azul)), P(""), P(""), P(""), P(cz.fmt_clp(doc["bonos_clp"]), negrita_der)])
+        if doc.get("total_con_bonos"):
+            fb.append([P("Total a ganar (comisiones + bonos, aprox.)", ParagraphStyle("tg", parent=base, fontName="Helvetica-Bold", textColor=azul)), P(""), P(""), P(""), P(doc["total_con_bonos"], negrita_der)])
+        tb = Table(fb, colWidths=[ancho * 0.44, ancho * 0.1, ancho * 0.15, ancho * 0.15, ancho * 0.16], repeatRows=1)
+        tb.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), azul), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LINEBELOW", (0, 1), (-1, -3), 0.4, colors.HexColor("#d9dfe8")),
+                                ("BACKGROUND", (0, -2 if doc.get("total_con_bonos") else -1), (-1, -1), tenue), ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                                ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4)]))
+        historia += [Spacer(1, 10), tb]
     notas = [NOTA]
     if final:
         notas.append("* Precio final de venta informado al confirmar la venta (por ejemplo, con un descuento de oferta).")

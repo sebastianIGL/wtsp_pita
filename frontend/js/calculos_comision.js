@@ -2,9 +2,8 @@
  * Son funciones puras (sin pantalla) para poder probarlas contra la planilla «Estimador de Comisión Broker — Venta de Propiedades Valores BRUTOS».
  *
  *   comisión por venta ($) = ticket (UF) × porcentaje ÷ 100 × valor de la UF
- *   bono único             = solo UNO, el más alto que se alcance: con 3 ventas o más, el bono «de 3 ventas»; con 2 (y menos de 3), el bono «de 2 ventas»; con menos de 2, ninguno.
- *                            Los bonos NO se suman entre sí ni se repiten por tener más ventas.
- *   total ($)              = ventas × comisión por venta + bono *
+ *   bonos ($)              = un bono por cada 3 ventas COMPLETAS del plan (no por cada venta): con 3 ventas, 1; con 5, 1; con 6, 2. Solo cuenta el bono «de 3 ventas»: el antiguo «de 2 ventas» ya no existe.
+ *   total ($)              = ventas × comisión por venta + bonos *
  * Todo sin redondear: se redondea solo al mostrar (así el total calza con la planilla al peso). */
 (function (raiz) {
   'use strict'
@@ -18,12 +17,13 @@
     return t * (p / 100) * u
   }
 
-  // El bono único que corresponde: ``nivel`` es 3, 2 o 0 (ninguno).
+  const BONO_CADA = 3
+
+  // Los bonos que corresponden: ``cantidad`` (uno por cada 3 ventas completas), ``cada`` (3) y ``total`` en pesos.
   function bonos(plan, ventas) {
-    const n = ventasValidas(ventas)
-    const b2 = num(plan && plan.bono_2_clp) || 0, b3 = num(plan && plan.bono_3_clp) || 0
-    const nivel = n >= 3 && b3 > 0 ? 3 : (n >= 2 && b2 > 0 ? 2 : 0)
-    return { nivel, total: nivel === 3 ? b3 : (nivel === 2 ? b2 : 0) }
+    const n = ventasValidas(ventas), b3 = num(plan && plan.bono_3_clp) || 0
+    const cantidad = b3 > 0 ? Math.floor(n / BONO_CADA) : 0
+    return { cantidad, cada: BONO_CADA, nivel: cantidad > 0 ? BONO_CADA : 0, total: cantidad * b3 }
   }
 
   // Una fila de la calculadora. ``porVenta`` y ``total`` son null si falta el valor de la UF.
