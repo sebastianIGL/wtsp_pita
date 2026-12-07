@@ -65,6 +65,12 @@ def confirmacion_vigente(venta: Optional[Dict[str, Any]], compra_desde: Any) -> 
     return bool(hecha) and (desde is None or hecha >= desde)
 
 
+def fecha_chile(iso: Any) -> Optional[str]:
+    """``AAAA-MM-DD`` en hora de Chile (el día en que se marcó «Compra»)."""
+    t = _fecha(iso)
+    return t.astimezone(_CHILE).strftime("%Y-%m-%d") if t else None
+
+
 def mes_chile(iso: Any) -> Optional[str]:
     try:
         t = datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
@@ -147,6 +153,8 @@ async def resumen(mes: Optional[str] = None) -> Dict[str, Any]:
         v["detalle"].append({"cliente_id": c["id"], "cliente": c.get("Contacto") or "Cliente", "proyecto": nombre_proyecto.get(pid, "Sin proyecto"), "tipologia": tip.get("nombre"), "etapa": etapa,
                              "precio_lista_uf": lista, "precio_uf": precio, "precio_final": bool(precio and lista and precio != lista), "comision_uf": comision,
                              "confirmada_por": (venta or {}).get("confirmada_por") if confirmada else None,
+                             "vendida_en": fecha_chile(c.get("estado_gestion_en")) if c["estado_gestion"] == "compra" else None,
+                             "regla": {"tipo": t.get("tipo"), "valor": _numero(t.get("valor"))} if t else None,
                              "motivo": None if comision is not None else ("falta la comisión del proyecto" if not t else "sin tipología (no hay precio)")})
 
     totales = _vacio()
