@@ -145,7 +145,7 @@ async def api_ver_cotizacion(cliente_id: int, request: Request):
         abierta = ventana_abierta((prospecto or {}).get("ultimo_entrante_en"))
         wa = {"destino": telefono, "disponible": bool(telefono) and abierta,
               "motivo": None if (telefono and abierta) else (MSG_SIN_TELEFONO if not telefono else MSG_FUERA_DE_VENTANA)}
-        return {"tipos_cliente": [{"valor": k, "nombre": n, "documentos": [texto for _, texto in d]} for k, (n, d) in cz.DOCUMENTOS_POR_TIPO.items()], "cotizacion": cot, "resumen": cz.filas_resumen(cot), "otros": cz.otros_costos(cot), "archivo": cz.nombre_archivo(cot),
+        return {"tipos_cliente": [{"valor": k, "nombre": v[0], "documentos": cz.textos_documentos(k)} for k, v in cz.DOCUMENTOS_POR_TIPO.items()], "cotizacion": cot, "resumen": cz.filas_resumen(cot), "otros": cz.otros_costos(cot), "archivo": cz.nombre_archivo(cot),
                 "canales": {"correo": {"destino": cot["cliente"].get("correo"), "disponible": True}, "whatsapp": wa}, "historial": await _historial(cliente_id)}
     except Exception as e:
         return Response(content=mensaje_publico(e, "api_ver_cotizacion"), status_code=e.status_code if isinstance(e, AppError) else 500, media_type="text/plain")

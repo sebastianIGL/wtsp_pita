@@ -23,22 +23,37 @@ from app.services import seminuevos as sn
 
 _MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
 _CONDICION = {"nueva": "Nueva", "semi-nueva": "Semi-nueva"}
-DESCARGO = ("Cotización referencial. Los valores están en UF y los montos en pesos son aproximados, calculados con la UF indicada. Están sujetos a la evaluación crediticia del banco, "
-            "a la aprobación del subsidio y a la disponibilidad de la vivienda; no constituyen una promesa de compraventa ni una oferta de crédito.")
+DESCARGO = ("Cotización referencial, sujeta a disponibilidad, evaluación crediticia y aprobación del subsidio. No constituye promesa de compraventa ni oferta de crédito.")
+DESCARGO_CORREO = "Cotización referencial, sujeta a evaluación bancaria, subsidio y disponibilidad."
 MAX_CAPTION_WHATSAPP = 1024
 ASUNTO_MAX = 150
 
 # Documentos que se le piden al cliente según su tipo (salen en el correo, el WhatsApp y el PDF). Los mismos que ya usan la evaluación y el bot: se cambian solo aquí.
-# Cada documento lleva el tipo con que se guarda en el CRM (``Documento.tipo``): así la lista que recibe el cliente solo trae los que AÚN FALTAN.
-_CEDULA = ("carnet_identidad", "Cédula de identidad (ambos lados)")
-_LIQUIDACIONES = ("liquidacion_sueldo", "Últimas 6 liquidaciones de sueldo")
-_AFP = ("certificado_afp", "Certificado de cotizaciones AFP (últimas 12)")
-_CMF = ("informe_deudas", "Informe de deudas CMF")
-DOCUMENTOS_POR_TIPO: Dict[str, Tuple[str, List[Tuple[str, str]]]] = {
-    "dependiente": ("Dependiente", [_CEDULA, _LIQUIDACIONES, _AFP, _CMF]),
-    "independiente": ("Independiente", [_CEDULA, _LIQUIDACIONES, _AFP, ("carpeta_tributaria_sii", "Carpeta tributaria del SII"), ("declaracion_anual_impuestos", "Declaración anual de impuestos"), _CMF]),
-    "fuerza_armada": ("Fuerzas Armadas", [_CEDULA, _LIQUIDACIONES, _CMF]),
+# Páginas oficiales donde la persona obtiene el certificado (el enlace «Obtener certificado» de la lista); se cambian aquí.
+ENLACE_RSH = "https://www.chileatiende.gob.cl/fichas/42344-registro-social-de-hogares-rsh-y-cartola-hogar"
+ENLACE_CMF = "https://www.chileatiende.gob.cl/fichas/2614-informe-de-deudas-del-sistema-financiero"
+# Cada documento: (tipo con que se guarda en el CRM —para saber si ya lo entregó—, texto, enlace para obtenerlo, opcional). Los «si tienes» son opcionales: no se dan por entregados ni cuentan como faltantes.
+_PERSONALES = [("carnet_identidad", "Cédula de identidad por ambos lados.", None, False),
+               ("certificado_rsh", "Cartola actualizada del Registro Social de Hogares.", ENLACE_RSH, False),
+               ("informe_deudas", "Informe de deudas CMF.", ENLACE_CMF, False),
+               (None, "Título profesional o técnico, si tienes (BancoEstado).", None, True),
+               (None, "Certificado de Anotaciones Vigentes, si tienes vehículo.", None, True)]
+_LIQUIDACIONES = ("liquidacion_sueldo", "Últimas 6 liquidaciones de sueldo.", None, False)
+_AFP = ("certificado_afp", "Certificado AFP de las últimas 12 cotizaciones (con RUT del empleador).", None, False)
+_ANTIGUEDAD = ("antiguedad_laboral", "Certificado de antigüedad laboral emitido por la empresa.", None, False)
+_CARPETA = ("carpeta_tributaria_sii", "Carpeta tributaria del SII.", None, False)
+_DECLARACION = ("declaracion_anual_impuestos", "Declaración anual de impuestos.", None, False)
+# tipo de cliente → (nombre en la lista, perfil que lee el cliente, grupos de documentos)
+DOCUMENTOS_POR_TIPO: Dict[str, Tuple[str, str, List[Tuple[str, List[tuple]]]]] = {
+    "dependiente": ("Dependiente", "Trabajador dependiente", [("Antecedentes personales", _PERSONALES), ("Antecedentes laborales", [_LIQUIDACIONES, _AFP, _ANTIGUEDAD])]),
+    "independiente": ("Independiente", "Trabajador independiente", [("Antecedentes personales", _PERSONALES), ("Antecedentes laborales", [_LIQUIDACIONES, _AFP, _CARPETA, _DECLARACION])]),
+    "fuerza_armada": ("Fuerzas Armadas", "Fuerzas Armadas", [("Antecedentes personales", _PERSONALES), ("Antecedentes laborales", [_LIQUIDACIONES])]),
 }
+
+
+def textos_documentos(tipo: str) -> List[str]:
+    """Todos los documentos de ese tipo de cliente, sin el punto final (para la lista de la ventana)."""
+    return [texto.rstrip(".") for _, items in DOCUMENTOS_POR_TIPO[tipo][2] for _, texto, _, _ in items]
 DESCUENTOS = ("uf", "pct", "clp")                  # en UF, en porcentaje o en pesos (los pesos se pasan a UF con la UF del día)
 # Va con asterisco junto al descuento (texto pedido por el dueño, 2026-12-05: sin decir cuántas unidades ni hasta cuándo)
 NOTA_OFERTA = "* Unidades limitadas. Oferta sujeta a stock disponible y por tiempo limitado."
@@ -55,6 +70,13 @@ def fmt_uf(n: Any) -> str:
 
 def fmt_clp(n: Any) -> str:
     return "$" + f"{int(round(float(n))):,}".replace(",", ".")
+
+
+def clp_exacto(uf: Optional[float], valor_uf: Optional[float]) -> Optional[int]:
+    """Pesos al peso más cercano (lo que ve el cliente; la nota al pie dice que son equivalencias aproximadas), o None si no hay UF del día."""
+    if uf is None or not valor_uf:
+        return None
+    return int(round(uf * valor_uf))
 
 
 def clp_aprox(uf: Optional[float], valor_uf: Optional[float]) -> Optional[int]:
@@ -108,6 +130,26 @@ async def cargar(cliente_id: int) -> Dict[str, Any]:
     return {"cliente": cliente, "proyecto": proyecto, "et": et, "renta": await renta.del_proyecto(cliente.get("proyecto_id"), proyecto, fp._a_numero(precio))}
 
 
+def primer_nombre(nombre: Any) -> str:
+    """«Ariel» de «ARIEL PÉREZ SOTO»: el primer nombre, con la primera letra en mayúscula si venía todo en mayúsculas o todo en minúsculas."""
+    primero = (_limpio(nombre, 60).split(" ") or [""])[0]
+    return primero[:1].upper() + primero[1:].lower() if primero and (primero.isupper() or primero.islower()) else primero
+
+
+def fmt_celular(celular: Any) -> str:
+    """+56 9 4025 6435 (celular chileno); si no calza con ese formato, tal cual."""
+    digitos = re.sub(r"\D", "", str(celular or ""))
+    if len(digitos) == 11 and digitos.startswith("569"):
+        return f"+56 9 {digitos[3:7]} {digitos[7:]}"
+    if len(digitos) == 9 and digitos.startswith("9"):
+        return f"+56 9 {digitos[1:5]} {digitos[5:]}"
+    return str(celular or "")
+
+
+def fmt_fecha_corta(iso: Any) -> str:
+    return f"{str(iso)[8:10]}/{str(iso)[5:7]}/{str(iso)[:4]}" if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(iso or "")) else ""
+
+
 def _positivo(v: Any) -> Optional[float]:
     n = fp._a_numero(v)
     return n if n is not None and n > 0 else None
@@ -155,7 +197,7 @@ def _rebaja(lista: float, descuento: Optional[Tuple[str, float]], ufv: Optional[
     elif tipo == "clp":
         if not ufv:
             raise AppError("No se pudo leer la UF del día: escribe el descuento en UF o en porcentaje.", 400)
-        uf, pct, clp = round(n / ufv, 2), None, n
+        uf, pct, clp = n / ufv, None, n                 # sin redondear: al volver a pesos sale justo lo que escribió la persona
     else:
         uf, pct, clp = float(n), None, None
     if uf >= lista:
@@ -219,12 +261,13 @@ def armar(datos: Dict[str, Any], usuario: Optional[Dict[str, Any]], uf: Optional
     detalle_tip = " · ".join(x for x in (f"{dorm} dormitorio{'s' if str(dorm) != '1' else ''}" if dorm not in (None, "") else "", f"{banos} baño{'s' if str(banos) != '1' else ''}" if banos not in (None, "") else "") if x)
     cot = {
         "emitida": hoy.isoformat(),
-        "cliente": {"nombre": _limpio(c.get("Contacto")) or "Cliente", "rut": _limpio(c.get("Rut"), 20) or None, "correo": _limpio(c.get("Correo") or c.get("email"), 120) or None,
+        "cliente": {"nombre": _limpio(c.get("Contacto")) or "Cliente", "primer_nombre": primer_nombre(c.get("Contacto")) or "Cliente", "rut": _limpio(c.get("Rut"), 20) or None, "correo": _limpio(c.get("Correo") or c.get("email"), 120) or None,
                     "telefono": _limpio(c.get("Telefono"), 30) or None},
         "proyecto": {"nombre": _limpio(p.get("nombre")) or "Proyecto", "ubicacion": _limpio(p.get("ubicacion")) or None,
                      "inmobiliaria": _limpio((p.get("Inmobiliaria") or {}).get("nombre")) or None,
                      "condicion": _CONDICION.get(p.get("condicion_propiedad") or "nueva", "Nueva"), "entrega": sn.texto_entrega(p) if sn.es_semi(p) else fp._entrega(etapa)},
-        "tipologia": {"nombre": _limpio(tip.get("nombre")) or "Tipología", "detalle": detalle_tip or None},
+        "tipologia": {"nombre": _limpio(tip.get("nombre")) or "Tipología", "detalle": detalle_tip or None,
+                      "etiqueta": (f"{dorm}D + {banos}B" if dorm not in (None, "") and banos not in (None, "") else None) or _limpio(tip.get("nombre")) or "Tipología"},
         "montos": {"valor_uf": valor, "subsidio_uf": subsidio, "ahorro_uf": ahorro, "pie_uf": pie, "credito_uf": credito, "ahorro_minimo_uf": minimo, "falta_ahorro_uf": falta,
                    "reserva_clp": _positivo(p.get("valor_reserva_clp")), "reserva_uf": _positivo(p.get("valor_reserva_uf")),
                    "estacionamiento_uf": estac, "estacionamiento_obligatorio": obligatorio, "con_estacionamiento": incluye_estac, "valor_final_uf": valor_final,
@@ -242,9 +285,13 @@ def armar(datos: Dict[str, Any], usuario: Optional[Dict[str, Any]], uf: Optional
     if rebaja or rebaja_estac or rebaja_bodega:
         cot["nota_oferta"] = NOTA_OFERTA
     if tipo_cliente:
-        nombre_tipo, items = DOCUMENTOS_POR_TIPO[tipo_cliente]
+        nombre_tipo, perfil, grupos_def = DOCUMENTOS_POR_TIPO[tipo_cliente]
         tienen = set(recibidos or ())
-        cot["documentos"] = {"tipo": tipo_cliente, "nombre": nombre_tipo, "lista": [x for k, x in items if k not in tienen], "recibidos": [x for k, x in items if k in tienen]}
+        grupos = [{"titulo": titulo, "items": [{"texto": texto, "recibido": bool(k and k in tienen), "enlace": None if (k and k in tienen) else enlace, "opcional": opcional}
+                                                for k, texto, enlace, opcional in items]} for titulo, items in grupos_def]
+        todos = [x for g in grupos for x in g["items"]]
+        cot["documentos"] = {"tipo": tipo_cliente, "nombre": nombre_tipo, "perfil": perfil, "grupos": grupos,
+                             "lista": [x["texto"].rstrip(".") for x in todos if not x["recibido"] and not x["opcional"]], "recibidos": [x["texto"].rstrip(".") for x in todos if x["recibido"]]}
     return cot
 
 
@@ -258,27 +305,29 @@ def rotulo_descuento(m: Dict[str, Any], prefijo: str = "") -> str:
 
 
 def filas_resumen(cot: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Las líneas del resumen financiero: ``{rotulo, uf, pesos, destacada}`` en el orden en que se muestran."""
+    """Las líneas del resumen financiero: ``{rotulo, uf, pesos, destacada}`` en el orden en que se muestran: la vivienda (con su descuento), el estacionamiento y la bodega (cada uno con el suyo),
+    el valor total de compraventa, y luego subsidio, ahorro, pie y crédito. Lo que resta lleva «−» y los pesos van exactos (la nota al pie los llama equivalencias aproximadas)."""
     m, ufv = cot["montos"], (cot.get("uf") or {}).get("valor")
 
     def fila(rotulo: str, valor: Optional[float], destacada: bool = False, signo: str = "") -> Optional[Dict[str, Any]]:
         if valor is None:
             return None
-        pesos = clp_aprox(valor, ufv)
+        pesos = clp_exacto(valor, ufv)
         return {"rotulo": rotulo, "uf": signo + fmt_uf(valor), "pesos": signo + fmt_clp(pesos) if pesos is not None else None, "destacada": destacada}
     estac = bool(m.get("con_estacionamiento") and m.get("estacionamiento_uf"))          # las cotizaciones guardadas antes de estos cambios no traen las claves: salen como siempre
     bodega = bool(m.get("con_bodega") and m.get("bodega_uf"))
-    incluye = " y ".join(x for x, va in (("estacionamiento", estac), ("bodega", bodega)) if va)
-    rebaja = ([fila(rotulo_descuento(m), m["descuento_uf"], signo="– "), fila("Valor con descuento", m.get("valor_con_descuento_uf"), destacada=True)] if m.get("descuento_uf") else [])
-    filas = [fila("Valor de la vivienda", m["valor_uf"]), *rebaja, fila("Subsidio", m["subsidio_uf"], signo="– "), fila("Ahorro del cliente", m["ahorro_uf"], signo="– "),
-             fila("Pie (ahorro + subsidio)", m["pie_uf"], destacada=True), fila("Crédito hipotecario estimado" + (f" (incluye {incluye})" if incluye else ""), m["credito_uf"], destacada=True)]
-    for va, nombre, prefijo in ((estac, "Estacionamiento", "estacionamiento_"), (bodega, "Bodega", "bodega_")):      # los extras van al final del desglose, con el valor final que ya los incluye
+    filas = [fila("Valor de la vivienda", m["valor_uf"])]
+    if m.get("descuento_uf"):
+        filas += [fila(rotulo_descuento(m), m["descuento_uf"], signo="–"), fila("Valor con descuento", m.get("valor_con_descuento_uf"), destacada=True)]
+    for va, nombre, clave, prefijo in ((estac, "Estacionamiento", "estacionamiento_uf", "estacionamiento_"), (bodega, "Bodega", "bodega_uf", "bodega_")):
         if va:
-            filas.append(fila(nombre, m[f"{'estacionamiento' if prefijo[0] == 'e' else 'bodega'}_uf"], signo="+ "))
+            filas.append(fila(nombre, m[clave]))
             if m.get(f"{prefijo}descuento_uf"):
-                filas.append(fila(rotulo_descuento(m, prefijo), m[f"{prefijo}descuento_uf"], signo="– "))
-    if incluye:
-        filas.append(fila(f"Valor final con {incluye}", m.get("valor_final_uf"), destacada=True))
+                filas.append(fila(rotulo_descuento(m, prefijo), m[f"{prefijo}descuento_uf"], signo="–"))
+    if estac or bodega or m.get("descuento_uf"):
+        filas.append(fila("Valor total de compraventa", m.get("valor_final_uf"), destacada=True))
+    filas += [fila("Subsidio", m["subsidio_uf"], signo="–"), fila("Ahorro del cliente", m["ahorro_uf"], signo="–"), fila("Pie (ahorro + subsidio)", m["pie_uf"], destacada=True),
+              fila("Crédito hipotecario estimado", m["credito_uf"], destacada=True)]
     return [f for f in filas if f]
 
 
@@ -313,45 +362,80 @@ def _linea_vivienda(cot: Dict[str, Any]) -> str:
 
 # ── Correo ────────────────────────────────────────────────────────────────────
 
+URL_LOGO = "https://quesubsidio.cl/img/logo-horizontal.png"
+_C_AZUL, _C_GRIS, _C_TENUE, _C_LINEA, _C_ENLACE, _C_OK = "#1e3a5f", "#6b7686", "#eaf2fb", "#dbe3ee", "#1d63c4", "#1f7a4d"
+CODEUDOR_CORREO = "Si complementas renta, solicita a tu codeudor los antecedentes de su perfil."
+CODEUDOR_PDF = "Si complementas renta, tu codeudor deberá presentar sus antecedentes personales y laborales según su propio perfil."
+CANAL_SEGURO = "Envía los documentos por el canal seguro que te indique tu ejecutiva."
+
+
 def _h(t: Any) -> str:
     return _xml(str(t), {'"': "&quot;"})
+
+
+def _grupos_documentos(d: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Los grupos de la lista de documentos. Una cotización guardada antes del cambio trae solo ``lista``: sale como un solo grupo."""
+    if d.get("grupos"):
+        return d["grupos"]
+    return [{"titulo": None, "items": [{"texto": x, "recibido": False, "enlace": None, "opcional": False} for x in d.get("lista") or []]}]
 
 
 def _html_documentos(cot: Dict[str, Any]) -> str:
     d = cot.get("documentos")
     if not d:
         return ""
-    recibidos = d.get("recibidos") or []
-    ya = f'<p style="font-size:13px;color:#555;margin:6px 0 0;">Ya recibimos: {_h(", ".join(recibidos))}.</p>' if recibidos else ""
-    if not d["lista"]:
-        return '<h3 style="color:#1e3a5f;font-size:15px;margin:18px 0 6px;">Documentos para tu evaluación</h3><p style="font-size:14px;color:#222;margin:0;">¡Ya recibimos todos los documentos que necesitamos! Gracias.</p>'
-    return ('<h3 style="color:#1e3a5f;font-size:15px;margin:18px 0 6px;">Documentos que necesitamos para tu evaluación</h3>'
-            f'<ul style="font-size:14px;color:#222;margin:0;padding-left:18px;">{"".join(f"<li>{_h(x)}</li>" for x in d["lista"])}</ul>{ya}')
+    perfil = f'<p style="font-size:13px;color:{_C_GRIS};margin:2px 0 10px;">Perfil: {_h(d["perfil"])}</p>' if d.get("perfil") else ""
+    bloques = []
+    for n, g in enumerate(_grupos_documentos(d), 1):
+        filas = ""
+        for x in g["items"]:
+            casilla = (f'<span style="display:inline-block;width:14px;height:14px;line-height:14px;text-align:center;background:{_C_OK};color:#fff;border-radius:3px;font-size:11px;">&#10003;</span>' if x["recibido"]
+                       else f'<span style="display:inline-block;width:12px;height:12px;border:1.5px solid #9fb3cc;border-radius:3px;"></span>')
+            lado = (f'<span style="color:{_C_OK};font-size:12px;font-weight:bold;">Recibido</span>' if x["recibido"]
+                    else (f'<a href="{_h(x["enlace"])}" style="color:{_C_ENLACE};font-size:12px;font-weight:bold;text-decoration:none;">Obtener certificado</a>' if x.get("enlace") else ""))
+            filas += (f'<tr><td width="26" valign="top" style="padding:5px 0;">{casilla}</td><td style="padding:5px 8px 5px 0;font-size:14px;color:{"#7a8594" if x["recibido"] else _C_AZUL};">{_h(x["texto"])}</td>'
+                      f'<td align="right" valign="top" style="padding:5px 0;white-space:nowrap;">{lado}</td></tr>')
+        titulo = f'<h3 style="color:{_C_ENLACE};font-size:15px;margin:16px 0 4px;">{n:02d}&nbsp; {_h(g["titulo"])}</h3>' if g.get("titulo") else ""
+        bloques.append(titulo + f'<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">{filas}</table>')
+    todo = '<p style="font-size:14px;color:%s;font-weight:bold;margin:12px 0 0;">¡Ya recibimos todos tus documentos obligatorios! Gracias.</p>' % _C_OK if not d.get("lista") else ""
+    return (f'<h2 style="color:{_C_AZUL};font-size:20px;margin:26px 0 0;">Documentos para tu evaluación hipotecaria</h2>{perfil}{"".join(bloques)}{todo}'
+            f'<p style="font-size:13px;color:{_C_AZUL};margin:14px 0 4px;">{_h(CODEUDOR_CORREO)}</p><p style="font-size:13px;color:{_C_AZUL};margin:0;">{_h(CANAL_SEGURO)}</p>')
 
 
 def html_correo(cot: Dict[str, Any]) -> str:
-    """Cuerpo del correo (todo dato que viene de fuera se escapa). El detalle va en el PDF adjunto."""
-    e, p = cot["ejecutivo"], cot["proyecto"]
+    """El correo al cliente (todo dato que viene de fuera se escapa). El detalle completo va en el PDF adjunto."""
+    e, p, c, tip = cot["ejecutivo"], cot["proyecto"], cot["cliente"], cot["tipologia"]
     filas = "".join(
-        f'<tr style="{"background:#e8f0fe;" if f["destacada"] else ""}"><td style="padding:8px 12px;{"font-weight:bold;color:#1e3a5f;" if f["destacada"] else "color:#555;"}">{_h(f["rotulo"])}</td>'
-        f'<td style="padding:8px 12px;text-align:right;{"font-weight:bold;color:#1e3a5f;" if f["destacada"] else ""}">{_h(f["uf"])}'
-        f'{"<br><span style=\'font-size:11px;color:#777;font-weight:normal\'>aprox. " + _h(f["pesos"]) + "</span>" if f["pesos"] else ""}</td></tr>'
+        f'<tr style="{"background:%s;" % _C_TENUE if f["destacada"] else ""}"><td style="padding:10px 14px;font-size:15px;color:{_C_AZUL};{"font-weight:bold;" if f["destacada"] else ""}">{_h(f["rotulo"])}</td>'
+        f'<td align="right" style="padding:10px 8px;font-size:15px;font-weight:bold;color:{_C_AZUL};white-space:nowrap;">{_h(f["uf"])}</td>'
+        f'<td align="right" style="padding:10px 14px;font-size:13px;color:{_C_GRIS};white-space:nowrap;">{_h(f["pesos"]) if f["pesos"] else ""}</td></tr>'
         for f in filas_resumen(cot))
-    extras = "".join(f'<li>{_h(o["rotulo"])}: <b>{_h(o["valor"])}</b></li>' for o in otros_costos(cot))
+    ufv = cot.get("uf") or {}
+    nota_uf = (f'<p style="font-size:11px;color:{_C_GRIS};margin:8px 0 0;">UF referencial del {_h(fmt_fecha_corta(ufv.get("fecha")) or "día")}: {_h(fmt_clp(ufv["valor"]))} · Equivalencias aproximadas.</p>' if ufv.get("valor") else "")
+    nota_oferta = f'<p style="font-size:11px;color:{_C_GRIS};margin:4px 0 0;">{_h(cot["nota_oferta"])}</p>' if cot.get("nota_oferta") else ""
+    otros = "".join((f'<p style="font-size:14px;color:{_C_AZUL};margin:2px 0;"><b>Reserva: {_h(o["valor"])}</b></p>' if o["rotulo"] == "Reserva"
+                     else f'<p style="font-size:14px;color:{_C_AZUL};margin:2px 0;">{_h(o["rotulo"])}: <b>{_h(o["valor"])}</b></p>') for o in otros_costos(cot))
     avisos = "".join(f"<li>{_h(a)}</li>" for a in cot["avisos"])
-    firma = "<br>".join(_h(x) for x in (e.get("nombre"), e.get("celular"), e.get("correo")) if x)
-    entrega = f" · {_h(p['entrega'])}" if p.get("entrega") else ""
+    contacto = " · ".join(x for x in (e.get("nombre"), fmt_celular(e.get("celular")) if e.get("celular") else None, e.get("correo")) if x)
+    ejecutiva = (f'<h3 style="color:{_C_AZUL};font-size:15px;margin:22px 0 4px;">Tu ejecutiva</h3><p style="font-size:14px;color:{_C_AZUL};margin:0;">{_h(contacto)}</p>' if contacto else "")
     return f"""
-    <div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#222;">
-      <h2 style="color:#1e3a5f;margin-bottom:4px;">Cotización de tu vivienda</h2>
-      <p style="margin:0 0 14px;">Hola {_h(cot['cliente']['nombre'])}, te enviamos la cotización de <b>{_h(_linea_vivienda(cot))}</b> en <b>{_h(p['nombre'])}</b>{entrega}. El detalle completo va en el PDF adjunto.</p>
-      <table style="width:100%;border-collapse:collapse;border:1px solid #e3e8ef;font-size:14px;">{filas}</table>
-      {f'<p style="font-size:12px;color:#555;margin:6px 0 0;">{_h(cot["nota_oferta"])}</p>' if cot.get("nota_oferta") else ''}
-      {f'<ul style="font-size:13px;color:#444;margin:12px 0 0;padding-left:18px;">{extras}</ul>' if extras else ''}
+    <div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:auto;color:{_C_AZUL};">
+      <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;"><tr>
+        <td valign="middle"><h1 style="font-size:26px;line-height:1.2;margin:0;color:{_C_AZUL};">Cotización de tu vivienda</h1>
+          <p style="font-size:13px;color:{_C_GRIS};margin:4px 0 0;">{_h(p["nombre"])} · {_h(tip.get("etiqueta") or tip["nombre"])}</p></td>
+        <td align="right" valign="middle" width="170"><img src="{URL_LOGO}" alt="QuéSubsidio" width="160" style="display:block;border:0;"></td></tr></table>
+      <hr style="border:0;border-top:1px solid {_C_LINEA};margin:14px 0 16px;">
+      <h2 style="font-size:18px;margin:0 0 4px;color:{_C_AZUL};">Hola {_h(c.get("primer_nombre") or c["nombre"])},</h2>
+      <p style="font-size:14px;margin:0 0 14px;">Te enviamos tu cotización. El detalle completo va en el PDF adjunto.</p>
+      <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">{filas}</table>
+      {nota_uf}{nota_oferta}
+      <div style="margin-top:10px;">{otros}</div>
       {f'<ul style="font-size:12px;color:#8a5a00;margin:12px 0 0;padding-left:18px;">{avisos}</ul>' if avisos else ''}
       {_html_documentos(cot)}
-      <p style="font-size:12px;color:#777;margin:16px 0 0;">{_h(DESCARGO)}</p>
-      {f'<p style="margin:18px 0 0;font-size:14px;">Quedo atento/a a tus consultas.<br><br>{firma}</p>' if firma else ''}
+      {ejecutiva}
+      <hr style="border:0;border-top:1px solid {_C_LINEA};margin:22px 0 10px;">
+      <p style="font-size:11px;color:{_C_GRIS};margin:0;">{_h(DESCARGO_CORREO)}</p>
+      <p style="font-size:11px;color:{_C_GRIS};margin:4px 0 0;">QuéSubsidio · quesubsidio.cl</p>
     </div>"""
 
 
@@ -372,7 +456,7 @@ def texto_whatsapp(cot: Dict[str, Any]) -> str:
             if m.get(f"{prefijo}descuento_uf"):
                 lineas.append(f"• {rotulo_descuento(m, prefijo)}: – {fmt_uf(m[f'{prefijo}descuento_uf'])}")
     if estac or bodega:
-        lineas.append(f"• Valor final con {' y '.join(x for x, va in (('estacionamiento', estac), ('bodega', bodega)) if va)}: {fmt_uf(m['valor_final_uf'])}")
+        lineas.append(f"• Valor total de compraventa: {fmt_uf(m['valor_final_uf'])}")
     if m.get("subsidio_uf") is not None:
         lineas.append(f"• Subsidio: {fmt_uf(m['subsidio_uf'])}")
     if m.get("ahorro_uf") is not None:
@@ -413,128 +497,163 @@ def _logo_pdf(ancho: float):
 
 
 def generar_pdf(cot: Dict[str, Any], _nivel: int = 0) -> bytes:
-    """El PDF de la cotización: una hoja A4. Si con tanto contenido (descuentos, estacionamiento, bodega, documentos…) no cabe, se vuelve a armar más compacto (hasta dos veces) antes de pasar a una segunda
-    hoja. Solo depende del diccionario de ``armar``: sirve igual con la «foto» guardada."""
+    """El PDF para el cliente. Página 1: su cotización (saludo, la vivienda, el resumen financiero, la reserva y su ejecutiva). Página 2 (si se eligió el tipo de cliente): los documentos que necesita, con
+    casilla para marcar y el enlace para obtener cada certificado. Si con tanto contenido la primera no cabe en una hoja, se vuelve a armar más compacto (hasta dos veces). Solo depende del diccionario de
+    ``armar``: sirve igual con la «foto» guardada."""
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_RIGHT
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
-    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    from reportlab.platypus import Flowable, HRFlowable, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-    arriendo = cot.get("renta")                       # las cotizaciones guardadas antes de este cambio no traen la clave
-    documentos = cot.get("documentos")
-    m_ = cot["montos"]
-    apretado = bool(arriendo or documentos or m_.get("descuento_uf") or m_.get("con_bodega") or m_.get("estacionamiento_descuento_uf"))
-    relleno, antes_seccion = ((2, 6) if documentos else (3, 7)) if apretado else (5, 12)      # con más contenido se aprietan un poco los espacios para seguir en una hoja
-    if (documentos and cot.get("nota_oferta")) or (m_.get("con_bodega") and m_.get("con_estacionamiento")):
-        relleno, antes_seccion = 1.5, 4                                                          # lo más cargado: documentos y nota de la oferta, o estacionamiento y bodega juntos
-    if _nivel >= 1:
-        relleno, antes_seccion = 1.2, 3
-    tam, interlineado = (9, 11.5) if _nivel >= 2 else (10, 13)
-    azul, gris, tenue = colors.HexColor("#1e3a5f"), colors.HexColor("#5b6472"), colors.HexColor("#e8f0fe")
-    base = ParagraphStyle("base", fontName="Helvetica", fontSize=tam, leading=interlineado, textColor=colors.HexColor("#222222"))
-    chico = ParagraphStyle("chico", parent=base, fontSize=8, leading=10.5, textColor=gris, leftIndent=4)
-    titulo = ParagraphStyle("titulo", parent=base, fontName="Helvetica-Bold", fontSize=20, leading=24, textColor=azul)
-    seccion = ParagraphStyle("seccion", parent=base, fontName="Helvetica-Bold", fontSize=11, leading=14, textColor=azul, spaceBefore=antes_seccion, spaceAfter=4, leftIndent=4)
-    derecha = ParagraphStyle("derecha", parent=base, alignment=TA_RIGHT)
+    azul, gris, tenue, linea = colors.HexColor(_C_AZUL), colors.HexColor(_C_GRIS), colors.HexColor(_C_TENUE), colors.HexColor(_C_LINEA)
+    enlace, verde, gris_caja = colors.HexColor(_C_ENLACE), colors.HexColor(_C_OK), colors.HexColor("#f1f3f6")
+    docs, m, c, p, e, tip = cot.get("documentos"), cot["montos"], cot["cliente"], cot["proyecto"], cot["ejecutivo"], cot["tipologia"]
+    relleno = (6, 4.5, 3.5)[min(_nivel, 2)]
+    tam, interlineado = (10, 13.5) if _nivel < 2 else (9, 12)
+    base = ParagraphStyle("base", fontName="Helvetica", fontSize=tam, leading=interlineado, textColor=azul)
+    chico = ParagraphStyle("chico", parent=base, fontSize=8, leading=10.5, textColor=gris)
+    titulo = ParagraphStyle("titulo", parent=base, fontName="Helvetica-Bold", fontSize=23, leading=27)
+    subt = ParagraphStyle("subt", parent=base, fontSize=10.5, leading=13, textColor=gris)
+    saludo = ParagraphStyle("saludo", parent=base, fontName="Helvetica-Bold", fontSize=15, leading=19, spaceAfter=3)
+    h2 = ParagraphStyle("h2", parent=base, fontName="Helvetica-Bold", fontSize=15, leading=19, spaceBefore=10 if _nivel < 2 else 6, spaceAfter=4)
+    h3 = ParagraphStyle("h3", parent=base, fontName="Helvetica-Bold", fontSize=11, leading=14, textColor=enlace, spaceBefore=8, spaceAfter=3)
     negrita = ParagraphStyle("negrita", parent=base, fontName="Helvetica-Bold")
+    der = ParagraphStyle("der", parent=base, alignment=TA_RIGHT)
+    der_neg = ParagraphStyle("der_neg", parent=der, fontName="Helvetica-Bold")
+    der_gris = ParagraphStyle("der_gris", parent=der, fontSize=9, textColor=gris)
+    enlace_st = ParagraphStyle("enlace_st", parent=der, fontSize=8.5, leading=11)
 
     def P(texto: Any, estilo=base) -> Paragraph:
         return Paragraph(_xml(_latin(str(texto))), estilo)
 
-    def tabla(filas: List[List[Any]], anchos: List[float], extra: Optional[list] = None) -> Table:
-        t = Table(filas, colWidths=anchos)
-        t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LINEBELOW", (0, 0), (-1, -1), 0.4, colors.HexColor("#d9dfe8")),
-                               ("TOPPADDING", (0, 0), (-1, -1), relleno), ("BOTTOMPADDING", (0, 0), (-1, -1), relleno), ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4)] + (extra or [])))
-        return t
+    class Casilla(Flowable):
+        """Casilla para marcar (con tilde verde si el cliente ya entregó ese documento)."""
+        def __init__(self, marcada: bool = False, lado: float = 10.5):
+            super().__init__()
+            self.marcada, self.width, self.height = marcada, lado, lado
 
-    c, p, e, m = cot["cliente"], cot["proyecto"], cot["ejecutivo"], cot["montos"]
-    ancho = A4[0] - 36 * mm - 12                      # el ancho útil del marco (descontado su margen interno)
-    historia: List[Any] = []
-    logo = _logo_pdf(40 * mm)
-    sub = P(f"{p['nombre']} · {_linea_vivienda(cot)}", ParagraphStyle("sub", parent=base, fontSize=12, leading=15, textColor=gris))
-    emitida = P(f"Emitida el {fecha_larga(cot['emitida'])}", derecha)
-    if logo is not None:                              # el logo va a la derecha de la misma cabecera: no suma altura y la cotización sigue cabiendo en una hoja
-        cabecera = Table([[P("Cotización", titulo), logo], [sub, emitida]], colWidths=[ancho * 0.6, ancho * 0.4])
-        cabecera.setStyle(TableStyle([("VALIGN", (0, 0), (-1, 0), "MIDDLE"), ("VALIGN", (0, 1), (-1, 1), "BOTTOM"), ("ALIGN", (1, 0), (1, 0), "RIGHT"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
-        logo.hAlign = "RIGHT"
-    else:
-        cabecera = Table([[P("Cotización", titulo), emitida], [sub, ""]], colWidths=[ancho * 0.65, ancho * 0.35])
-        cabecera.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "BOTTOM"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("SPAN", (0, 1), (1, 1))]))
-    historia += [cabecera, Spacer(1, 4)]
+        def draw(self):
+            lado, cv = self.width, self.canv
+            cv.setLineWidth(0.9)
+            if self.marcada:
+                cv.setFillColor(verde); cv.setStrokeColor(verde)
+                cv.roundRect(0, 0, lado, lado, 2.2, stroke=1, fill=1)
+                cv.setStrokeColor(colors.white); cv.setLineWidth(1.4)
+                ruta = cv.beginPath(); ruta.moveTo(lado * 0.22, lado * 0.5); ruta.lineTo(lado * 0.42, lado * 0.27); ruta.lineTo(lado * 0.78, lado * 0.74)
+                cv.drawPath(ruta, stroke=1, fill=0)
+            else:
+                cv.setStrokeColor(colors.HexColor("#9fb3cc"))
+                cv.roundRect(0, 0, lado, lado, 2.2, stroke=1, fill=0)
 
-    historia.append(P("Cliente", seccion))
-    datos_cliente = [[P("Nombre", chico), P(c["nombre"])]] + [[P(r, chico), P(v)] for r, v in (("RUT", c.get("rut")), ("Correo", c.get("correo")), ("Teléfono", c.get("telefono"))) if v]
-    historia.append(tabla(datos_cliente, [ancho * 0.25, ancho * 0.75]))
+    def tarjeta(filas: List[List[Any]], anchos: List[float], fondo, relleno_v: float = 7, relleno_h: float = 12) -> Table:
+        t_ = Table(filas, colWidths=anchos)
+        t_.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), fondo), ("ROUNDEDCORNERS", [8, 8, 8, 8]), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                                ("TOPPADDING", (0, 0), (-1, -1), relleno_v), ("BOTTOMPADDING", (0, 0), (-1, -1), relleno_v), ("LEFTPADDING", (0, 0), (-1, -1), relleno_h), ("RIGHTPADDING", (0, 0), (-1, -1), relleno_h)]))
+        return t_
 
-    historia.append(P("Vivienda", seccion))
-    datos_viv = [[P("Proyecto", chico), P(p["nombre"])]]
-    for r, v in (("Inmobiliaria", p.get("inmobiliaria")), ("Ubicación", p.get("ubicacion")), ("Tipología", _linea_vivienda(cot)), ("Entrega", _entrega_corta(p.get("entrega"))), ("Condición", p.get("condicion"))):
-        if v:
-            datos_viv.append([P(r, chico), P(v)])
-    if arriendo:                                      # va dentro de «Vivienda» (una fila y su aclaración)
-        rentabilidad = f" · rentabilidad bruta anual {arriendo['rentabilidad']}" if arriendo.get("rentabilidad") else ""
-        datos_viv.append([P("Arriendo actual", chico), P(f"{arriendo['arriendo']} al mes{rentabilidad}")])
-    historia.append(tabla(datos_viv, [ancho * 0.25, ancho * 0.75]))
-    if arriendo:
-        historia.append(P(arriendo["nota"] + ".", chico))
+    ancho = A4[0] - 36 * mm - 12                      # el ancho útil del marco (descontado su margen interno): así tablas y párrafos quedan alineados
+    logo = _logo_pdf(42 * mm)
 
-    historia.append(P("Resumen financiero", seccion))
-    filas_fin, estilos = [], []
-    for i, f in enumerate(filas_resumen(cot)):
-        est = negrita if f["destacada"] else base
-        filas_fin.append([P(f["rotulo"], est), P(f["uf"], ParagraphStyle("d", parent=est, alignment=TA_RIGHT)), P(f"aprox. {f['pesos']}" if f["pesos"] else "", ParagraphStyle("p", parent=chico, alignment=TA_RIGHT))])
-        if f["destacada"]:
-            estilos.append(("BACKGROUND", (0, i), (-1, i), tenue))
-    historia.append(tabla(filas_fin, [ancho * 0.48, ancho * 0.26, ancho * 0.26], estilos))
-    if cot.get("nota_oferta"):
-        historia.append(P(cot["nota_oferta"], chico))
-    if (cot.get("uf") or {}).get("valor"):
-        fecha_uf = cot["uf"].get("fecha") or ""
-        del_dia = f" del {fecha_larga(fecha_uf)}" if re.fullmatch(r"\d{4}-\d{2}-\d{2}", fecha_uf) else ""
-        historia.append(P(f"Equivalencias en pesos con la UF{del_dia}: {fmt_clp(cot['uf']['valor'])}.", chico))
-
-    extras = otros_costos(cot)
-    if extras:
-        historia.append(P("Otros costos informados", seccion))
-        historia.append(tabla([[P(x["rotulo"]), P(x["valor"], derecha)] for x in extras], [ancho * 0.6, ancho * 0.4]))
-    if cot["avisos"]:
-        historia.append(P("A tener en cuenta", seccion))
-        historia += [P(f"• {a}", ParagraphStyle("aviso", parent=base, leftIndent=4)) for a in cot["avisos"]]
-
-    if documentos:
-        historia.append(P("Documentos para tu evaluación", seccion))
-        lista = documentos["lista"]
-        if lista:
-            mitad = (len(lista) + 1) // 2                    # en dos columnas: ocupa la mitad de alto
-            filas_doc = [[P(f"• {lista[i]}"), P(f"• {lista[i + mitad]}") if i + mitad < len(lista) else P("")] for i in range(mitad)]
-            columnas = Table(filas_doc, colWidths=[ancho * 0.5, ancho * 0.5])
-            columnas.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 1), ("LEFTPADDING", (0, 0), (-1, -1), 4)]))
-            historia.append(columnas)
+    def cabecera(titulo_txt: str, subtitulo: str) -> List[Any]:
+        if logo is not None:
+            logo.hAlign = "RIGHT"
+            cab = Table([[P(titulo_txt, titulo), logo], [P(subtitulo, subt), ""]], colWidths=[ancho * 0.66, ancho * 0.34])
+            cab.setStyle(TableStyle([("VALIGN", (0, 0), (-1, 0), "MIDDLE"), ("VALIGN", (0, 1), (-1, 1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("SPAN", (1, 0), (1, 1))]))
         else:
-            historia.append(P("Ya recibimos todos los documentos que necesitamos. ¡Gracias!", ParagraphStyle("ok", parent=base, leftIndent=4)))
-        if lista and documentos.get("recibidos"):
-            historia.append(P("Ya recibimos: " + ", ".join(documentos["recibidos"]) + ".", chico))
+            cab = Table([[P(titulo_txt, titulo)], [P(subtitulo, subt)]], colWidths=[ancho])
+            cab.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0)]))
+        return [cab, HRFlowable(width="100%", thickness=0.7, color=linea, spaceBefore=7, spaceAfter=10)]
 
-    contacto = [x for x in (e.get("nombre"), e.get("celular"), e.get("correo")) if x]
-    if contacto:
-        historia.append(P("Tu ejecutivo/a", seccion))
-        historia.append(P(" · ".join(contacto), ParagraphStyle("contacto", parent=base, leftIndent=4)))
-    historia += [Spacer(1, 6 if documentos else 14), P(DESCARGO, chico)]
+    def ejecutiva() -> List[Any]:
+        contacto = [x for x in (e.get("nombre"), fmt_celular(e.get("celular")) if e.get("celular") else None, e.get("correo")) if x]
+        if not contacto:
+            return []
+        return [Spacer(1, 6), P("Tu ejecutiva", ParagraphStyle("ej", parent=negrita, fontSize=11, spaceAfter=2)), P(" · ".join(contacto))]
+
+    etiqueta = tip.get("etiqueta") or tip["nombre"]
+    ufv = (cot.get("uf") or {}).get("valor")
+    historia: List[Any] = cabecera("Cotización de tu vivienda", f"{p['nombre']} · {etiqueta} · Emitida el {fecha_larga(cot['emitida'])}")
+    historia += [P(f"Hola {c.get('primer_nombre') or c['nombre']},", saludo),
+                 P("Conoce el detalle de tu vivienda y los próximos pasos para financiarla." if docs else "Conoce el detalle de tu vivienda.")]
+
+    # La vivienda en una tarjeta
+    lineas_card = [Paragraph(_xml(_latin(p["nombre"])), ParagraphStyle("pn", parent=negrita, fontSize=13, leading=17, spaceAfter=3))]
+    partes = [x for x in (f"Inmobiliaria {p['inmobiliaria']}" if p.get("inmobiliaria") else None, p.get("entrega"), f"Vivienda {p['condicion'].lower()}" if p.get("condicion") else None) if x]
+    for texto in (" · ".join(partes), tip.get("detalle"), p.get("ubicacion")):
+        if texto:
+            lineas_card.append(P(texto, ParagraphStyle("pl", parent=base, spaceAfter=2)))
+    arriendo = cot.get("renta")                       # las cotizaciones guardadas antes de este cambio no traen la clave
+    if arriendo:
+        rentabilidad = f" · rentabilidad bruta anual {arriendo['rentabilidad']}" if arriendo.get("rentabilidad") else ""
+        lineas_card += [P(f"Arriendo actual: {arriendo['arriendo']} al mes{rentabilidad}", ParagraphStyle("pa", parent=base, spaceAfter=1)), P(arriendo["nota"] + ".", chico)]
+    historia += [Spacer(1, 8), tarjeta([[lineas_card]], [ancho], tenue, 9, 14)]
+
+    # Resumen financiero
+    historia.append(P("Resumen financiero", h2))
+    filas_fin, estilos = [], [("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), relleno), ("BOTTOMPADDING", (0, 0), (-1, -1), relleno), ("LEFTPADDING", (0, 0), (-1, -1), 14), ("RIGHTPADDING", (0, 0), (-1, -1), 14)]
+    for n, f in enumerate(filas_resumen(cot)):
+        filas_fin.append([P(f["rotulo"], negrita if f["destacada"] else base), P(f["uf"], der_neg), P(f["pesos"] or "", der_gris)])
+        if f["destacada"]:
+            estilos += [("BACKGROUND", (0, n), (-1, n), tenue), ("ROUNDEDCORNERS", [6, 6, 6, 6])] if False else [("BACKGROUND", (0, n), (-1, n), tenue)]
+    tabla = Table(filas_fin, colWidths=[ancho * 0.5, ancho * 0.22, ancho * 0.28])
+    tabla.setStyle(TableStyle(estilos))
+    historia.append(tabla)
+    notas: List[Any] = []
+    if ufv:
+        fecha_uf = fmt_fecha_corta((cot.get("uf") or {}).get("fecha"))
+        notas.append(P(f"UF referencial del {fecha_uf or 'día'}: {fmt_clp(ufv)} · Equivalencias aproximadas.", chico))
+    if cot.get("nota_oferta"):
+        notas.append(P(cot["nota_oferta"], chico))
+    historia += [Spacer(1, 4)] + notas
+
+    # Reserva y otros costos informados
+    otros = otros_costos(cot)
+    if otros:
+        historia += [Spacer(1, 8), tarjeta([[P(o["rotulo"], negrita), P(o["valor"], der_neg)] for o in otros], [ancho * 0.6, ancho * 0.4], gris_caja, 5 if _nivel else 7)]
+    if cot["avisos"]:
+        historia += [P("A tener en cuenta", h3)] + [P(f"• {a}", ParagraphStyle("aviso", parent=chico, textColor=colors.HexColor("#8a5a00"), leftIndent=4)) for a in cot["avisos"]]
+    if docs:
+        historia += [P("Tu próximo paso", h2), P("Reúne los documentos de la página siguiente para iniciar tu evaluación.")]
+    historia += ejecutiva() + [Spacer(1, 8 if _nivel < 2 else 4), P(DESCARGO, chico)]
+
+    # Página 2: los documentos
+    if docs:
+        historia += [PageBreak()] + cabecera("Avancemos con tu vivienda", f"{p['nombre']} · Documentación para evaluación bancaria")
+        historia += [P("Para continuar, necesitamos los siguientes antecedentes del solicitante."), P("Documentos para tu evaluación hipotecaria", h2)]
+        if docs.get("perfil"):
+            historia.append(P(f"Perfil: {docs['perfil']}", subt))
+        for n, g in enumerate(_grupos_documentos(docs), 1):
+            if g.get("titulo"):
+                historia.append(P(f"{n:02d}   {g['titulo']}", h3))
+            filas_doc = []
+            for x in g["items"]:
+                texto = Paragraph(_xml(_latin(x["texto"])) + (f' <font color="{_C_OK}" size="8"><b>· Recibido</b></font>' if x["recibido"] else ""), ParagraphStyle("it", parent=base, textColor=gris if x["recibido"] else azul))
+                url = Paragraph(f'<a href="{_xml(x["enlace"], {chr(34): "&quot;"})}" color="{_C_ENLACE}"><b>Obtener certificado</b></a>', enlace_st) if x.get("enlace") else ""
+                filas_doc.append([Casilla(x["recibido"]), texto, url])
+            if filas_doc:
+                lista = Table(filas_doc, colWidths=[8 * mm, ancho - 8 * mm - 34 * mm, 34 * mm])
+                lista.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3), ("LEFTPADDING", (0, 0), (-1, -1), 2), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+                historia.append(lista)
+        if not docs.get("lista"):
+            historia.append(P("¡Ya recibimos todos tus documentos obligatorios! Gracias.", ParagraphStyle("ok", parent=negrita, textColor=verde, spaceBefore=6)))
+        historia += [Spacer(1, 8), P(CODEUDOR_PDF), Spacer(1, 12),
+                     tarjeta([[[P("¿Qué sigue?", ParagraphStyle("qs", parent=negrita, fontSize=12, leading=15, spaceAfter=3)), P("Envía tus antecedentes por el canal seguro que te indique tu ejecutiva.", ParagraphStyle("q1", parent=base, spaceAfter=2)),
+                                P("Revisaremos tus opciones de subsidio y financiamiento hipotecario.")]]], [ancho], tenue, 10, 14)]
+        historia += ejecutiva()
 
     def pie(canvas, doc):
         canvas.saveState()
         canvas.setFont("Helvetica", 7.5)
         canvas.setFillColor(gris)
-        canvas.drawString(18 * mm, 10 * mm, "QueSubsidio · quesubsidio.cl")
-        canvas.drawRightString(A4[0] - 18 * mm, 10 * mm, f"Página {doc.page}")
+        canvas.drawString(18 * mm, 10 * mm, "QuéSubsidio · quesubsidio.cl")
+        canvas.drawRightString(A4[0] - 18 * mm, 10 * mm, str(doc.page))
         canvas.restoreState()
 
     buf = io.BytesIO()
-    pdf = SimpleDocTemplate(buf, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm, bottomMargin=18 * mm, title=_latin(asunto(cot)), author="QueSubsidio",
-                            subject="Cotización referencial de vivienda")
+    pdf = SimpleDocTemplate(buf, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm, bottomMargin=18 * mm, title=_latin(asunto(cot)), author="QueSubsidio", subject="Cotización referencial de vivienda")
     pdf.build(historia, onFirstPage=pie, onLaterPages=pie)
-    if pdf.page > 1 and _nivel < 2:
+    if pdf.page > (2 if docs else 1) and _nivel < 2:
         return generar_pdf(cot, _nivel + 1)
     return buf.getvalue()
