@@ -33,7 +33,7 @@ insert into public."PlanComisionAsignacion" (plan_clave, proyecto_id)
 select v.plan, p.id::text from public."Proyecto" p cross join (values ('vertice_1'), ('vertice_2')) as v(plan) where p.nombre = 'Condominio Vértice Etapa'
 on conflict do nothing;
 insert into public."PlanComisionAsignacion" (plan_clave, proyecto_id)
-select 'alturas_costa_mar', p.id::text from public."Proyecto" p where p.nombre = 'Imagen Alturas de Costamar'
+select 'alturas_costa_mar', p.id::text from public."Proyecto" p where p.nombre ilike '%Alturas de Costamar%'
 on conflict do nothing;
 
 -- E. Comprobar (solo lectura): 9 planes activos y sus asignaciones por plan

@@ -7,6 +7,7 @@ Funciona como la planilla del dueño:
   4. El bono se gana cada 3 ventas completas (no por cada venta individual), con la condición indicada en cada fila.
   comisión nuestra (UF)  = ticket × %                   comisión por venta ($) = comisión nuestra × % Comisión Broker × UF
   bonos ($)              = (ventas ÷ 3, entero) × bono    total ($)              = ventas × comisión por venta + bonos
+  «+ Bonos adicionales»: bonos de campaña o de temporada (no siempre hay): se anota el nombre y el monto en $ y se suman al «TOTAL A GANAR».
 Solo owner y administradores lo generan (lo exige la ruta). Las ventas de proyectos que no están en la planilla no entran al estimador: salen en la segunda hoja, «Ventas confirmadas».
 """
 import re
@@ -21,6 +22,7 @@ from app.services.comisiones_documento import _id_usuario, periodo_texto
 from app.services.xlsx_basico import Libro
 
 AZUL_ENCABEZADO, AMARILLO, GRIS_TOTAL = "2B4C7E", "FFFF00", "DDE3F3"
+FILAS_BONOS_ADICIONALES = 5
 PRIMERA_FILA = 10                        # la primera fila de planes (la B6 es la UF: así dicen las instrucciones)
 CELDA_UF = "B6"
 
@@ -88,6 +90,9 @@ def generar_xlsx(datos: Dict[str, Any]) -> bytes:
     ventas_est = E(color="0000FF", negrita=True, relleno=AMARILLO, borde=True, formato="0", horizontal="center", bloqueada=False)
     total_txt, total_ent, total_pesos = E(negrita=True, relleno=GRIS_TOTAL, borde=True), E(negrita=True, relleno=GRIS_TOTAL, borde=True, formato="0", horizontal="center"), E(negrita=True, relleno=GRIS_TOTAL, borde=True, formato='"$"#,##0', horizontal="right")
     seccion, texto = E(negrita=True, tam=12), E(ajustar=False)
+    entrada_texto = E(color="0000FF", borde=True, bloqueada=False)
+    total_grande = E(negrita=True, tam=12, color="FFFFFF", relleno=AZUL_ENCABEZADO, borde=True)
+    total_grande_pesos = E(negrita=True, tam=12, color="FFFFFF", relleno=AZUL_ENCABEZADO, borde=True, formato='"$"#,##0', horizontal="right")
     h = libro.hoja("Estimador")
     h.protegida, h.horizontal = True, True                               # las celdas negras no se editan (las azules sí); sin clave, para poder desbloquear si hace falta
     for c, ancho in enumerate([30, 12, 9, 15, 14, 30, 13, 15, 18, 17, 17, 18], 1):
@@ -134,12 +139,40 @@ def generar_xlsx(datos: Dict[str, Any]) -> bytes:
     h.formula(rt, 12, f"SUM(L{f0}:L{fin})", tot_total, total_pesos)
     h.validaciones.append((f"H{f0}:H{fin}", "whole", "greaterThanOrEqual", "0", "Escribe un número entero de ventas (0 o más)."))
     h.validaciones.append((CELDA_UF, "decimal", "greaterThan", "0", "Escribe el valor de la UF (un número mayor que cero)."))
-    r = rt + 2
+    # ── + Bonos adicionales (de campaña o de temporada: no siempre hay; se escriben a mano y se suman al total) ──
+    rb = rt + 2
+    h.texto(rb, 1, "+ Bonos adicionales (de campaña o de temporada, si hay)", seccion)
+    h.texto(rb + 1, 1, "Nombre del bono", encabezado)
+    for c in range(2, 12):
+        h.vacia(rb + 1, c, encabezado)
+    h.combinadas.append(f"A{rb + 1}:K{rb + 1}")
+    h.texto(rb + 1, 12, "Monto ($)", encabezado)
+    ini, fin_b = rb + 2, rb + 1 + FILAS_BONOS_ADICIONALES
+    for r in range(ini, fin_b + 1):
+        h.vacia(r, 1, entrada_texto)
+        for c in range(2, 12):
+            h.vacia(r, c, entrada_texto)
+        h.combinadas.append(f"A{r}:K{r}")
+        h.vacia(r, 12, azul_pesos)
+    h.validaciones.append((f"L{ini}:L{fin_b}", "decimal", "greaterThanOrEqual", "0", "Escribe un monto en pesos (0 o más)."))
+    rs = fin_b + 1
+    h.texto(rs, 1, "Total bonos adicionales", total_txt)
+    for c in range(2, 12):
+        h.vacia(rs, c, total_txt)
+    h.formula(rs, 12, f"SUM(L{ini}:L{fin_b})", 0.0, total_pesos)
+    rg = rs + 1
+    h.alturas[rg] = 22
+    h.texto(rg, 1, "TOTAL A GANAR (comisiones + bonos)", total_grande)
+    for c in range(2, 12):
+        h.vacia(rg, c, total_grande)
+    h.formula(rg, 12, f"L{rt}+L{rs}", tot_total, total_grande_pesos)
+    r = rg + 2
     h.texto(r, 1, "Cómo usarlo:", seccion)
     for i, linea in enumerate([f"1. Verifica el Valor UF del día en la celda azul {CELDA_UF}.",
                                "2. En la columna «N° Ventas Estimadas» (azul y amarilla) parte tu número de ventas confirmadas; cámbialo para estimar cuántas ventas esperas concretar por proyecto.",
                                "3. Las columnas negras se recalculan solas: comisión por venta, bonos y total a ganar.",
                                f"4. El bono se gana cada {cv.BONO_CADA} ventas completas (no por cada venta individual); además debe cumplirse la condición indicada en cada fila.",
+                               "5. Si hay un bono de campaña o de temporada, anótalo en «+ Bonos adicionales» (nombre y monto en $): se suma al TOTAL A GANAR.",
                                "Valores brutos (antes de impuestos). La hoja «Ventas confirmadas» lista las ventas que ya cuentan para ti."], 1):
         h.texto(r + i, 1, linea, texto)
     # ── segunda hoja: las ventas confirmadas ──

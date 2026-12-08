@@ -390,7 +390,8 @@ CREATE TABLE public."PlanComision" (
   orden      int NOT NULL DEFAULT 0,
   activo     boolean NOT NULL DEFAULT true,
   porcentaje_comision numeric CHECK (porcentaje_comision IS NULL OR (porcentaje_comision > 0 AND porcentaje_comision <= 100)),   -- «%» de la planilla: lo que paga la inmobiliaria sobre el ticket
-  porcentaje_broker   numeric CHECK (porcentaje_broker   IS NULL OR (porcentaje_broker   > 0 AND porcentaje_broker   <= 100))    -- «% Comisión Broker»: la parte que gana quien vende
+  porcentaje_broker   numeric CHECK (porcentaje_broker   IS NULL OR (porcentaje_broker   > 0 AND porcentaje_broker   <= 100)),   -- «% Comisión Broker»: la parte que gana quien vende
+  entrega             text CHECK (entrega IS NULL OR entrega IN ('inmediata', 'futura'))   -- si la fila vale solo para una entrega (Vértice I = inmediata, Vértice II = futura); vacía = cualquiera
 );
 CREATE TABLE public."PlanComisionAsignacion" (
   id              bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

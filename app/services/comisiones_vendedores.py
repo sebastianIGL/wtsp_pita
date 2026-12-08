@@ -123,15 +123,26 @@ def comision_plan_uf(plan: Dict[str, Any]) -> Optional[float]:
     return None if efectivo is None else round(ticket * efectivo / 100.0, 6)
 
 
-def elegir_plan(candidatos: List[Dict[str, Any]], precio_uf: Optional[float]) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
-    """El plan de una venta entre los del proyecto: el único, o el de ticket más cercano al precio. Con varios y sin precio no se puede elegir (``motivo`` lo dice)."""
+ENTREGA_DE_ESTADO = {"entrega_inmediata": "inmediata", "entrega_futura": "futura"}
+
+
+def elegir_plan(candidatos: List[Dict[str, Any]], precio_uf: Optional[float], entrega: Optional[str] = None) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+    """El plan de una venta entre los del proyecto. Primero por ENTREGA, si las filas la traen (Vértice I es entrega inmediata y Vértice II, futura): se descartan las de la otra entrega;
+    si no se sabe la entrega de la venta (sin tipología) y las filas se distinguen por ella, no se adivina. Después: la única, o la de ticket más cercano al precio (sin precio, o con un empate, no se puede elegir)."""
     if not candidatos:
         return None, None
+    if entrega:
+        candidatos = [p for p in candidatos if not p.get("entrega") or p["entrega"] == entrega] or candidatos
+    elif len({p["entrega"] for p in candidatos if p.get("entrega")}) > 1:
+        return None, "sin tipología (no se sabe si es entrega inmediata o futura)"
     if len(candidatos) == 1:
         return candidatos[0], None
     if not precio_uf:
         return None, "sin tipología (no hay precio)"
-    return min(candidatos, key=lambda p: (abs((_numero(p.get("ticket_uf")) or 0) - precio_uf), p.get("orden") or 0)), None
+    cercania = sorted(candidatos, key=lambda p: (abs((_numero(p.get("ticket_uf")) or 0) - precio_uf), p.get("orden") or 0))
+    if abs((_numero(cercania[0].get("ticket_uf")) or 0) - precio_uf) == abs((_numero(cercania[1].get("ticket_uf")) or 0) - precio_uf):
+        return None, "hay dos filas de la planilla con el mismo ticket (falta indicar la entrega)"            # un empate no se adivina
+    return cercania[0], None
 
 
 def _vacio() -> Dict[str, Any]:
@@ -157,14 +168,18 @@ async def resumen(mes: Optional[str] = None) -> Dict[str, Any]:
     inmobiliaria = {str(p["id"]): p.get("inmobiliaria_id") for p in proyectos}
     planes, asignaciones = await cargar_planes()
     estados: Dict[str, List[str]] = {}
+    entrega_de_etapa: Dict[Any, Optional[str]] = {}
     if planes:
-        for e in await _leer("/Etapa", {"select": "proyecto_id,estado", "order": "id.asc"}):
+        for e in await _leer("/Etapa", {"select": "id,proyecto_id,estado", "order": "id.asc"}):
             estados.setdefault(str(e.get("proyecto_id")), []).append(str(e.get("estado") or ""))
+            entrega_de_etapa[e.get("id")] = ENTREGA_DE_ESTADO.get(str(e.get("estado") or ""))
 
     def candidatos(pid: str) -> List[Dict[str, Any]]:
         return [planes[k] for k in planes_de_proyecto({"id": pid, "inmobiliaria_id": inmobiliaria.get(pid)}, asignaciones, estados.get(pid, [])) if k in planes] if planes else []
     ids_et = sorted({c["etapa_tipologia_id"] for c in clientes if c.get("etapa_tipologia_id") is not None})
-    tipologias = {f["id"]: (f.get("Tipologia") or {}) for f in await _por_ids("/EtapaTipologia", ids_et, "id,Tipologia(nombre,valor_uf)")}
+    filas_et = await _por_ids("/EtapaTipologia", ids_et, "id,etapa_id,Tipologia(nombre,valor_uf)")
+    tipologias = {f["id"]: (f.get("Tipologia") or {}) for f in filas_et}
+    etapa_de_tipologia = {f["id"]: f.get("etapa_id") for f in filas_et}
     usuarios = {str(u["id"]): u.get("nombre") or "Sin nombre" for u in await _leer("/Usuario", {"select": "id,nombre", "order": "id.asc"})}
 
     meses = sorted({m for c in clientes if c.get("estado_gestion") == "compra" and (m := mes_chile(c.get("estado_gestion_en")))}, reverse=True)
@@ -190,7 +205,7 @@ async def resumen(mes: Optional[str] = None) -> Dict[str, Any]:
             if confirmada and venta and _numero(venta.get("precio_uf")):
                 precio = _numero(venta["precio_uf"])                    # el precio final que anotó quien confirmó
         t = tasa.get(pid)
-        plan, motivo_plan = elegir_plan(candidatos(pid), precio)
+        plan, motivo_plan = elegir_plan(candidatos(pid), precio, entrega_de_etapa.get(etapa_de_tipologia.get(c.get("etapa_tipologia_id"))))
         if t:                                                           # la comisión propia del proyecto reemplaza a la del plan
             comision, motivo = calcular(t.get("tipo"), _numero(t.get("valor")), precio), "sin tipología (no hay precio)"
         elif plan:
