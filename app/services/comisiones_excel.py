@@ -18,7 +18,7 @@ from typing import Any, Dict, Optional
 from app.clients.supabase import _supabase_request
 from app.core.errors import AppError
 from app.services import comisiones_vendedores as cv
-from app.services.comisiones_documento import _id_usuario, periodo_texto
+from app.services.comisiones_documento import NOTA_BRUTO, NOTA_UF, _id_usuario, periodo_texto
 from app.services.xlsx_basico import Libro
 
 AZUL_ENCABEZADO, AMARILLO, GRIS_TOTAL = "2B4C7E", "FFFF00", "DDE3F3"
@@ -173,7 +173,8 @@ def generar_xlsx(datos: Dict[str, Any]) -> bytes:
                                "3. Las columnas negras se recalculan solas: comisión por venta, bonos y total a ganar.",
                                f"4. El bono se gana cada {cv.BONO_CADA} ventas completas (no por cada venta individual); además debe cumplirse la condición indicada en cada fila.",
                                "5. Si hay un bono de campaña o de temporada, anótalo en «+ Bonos adicionales» (nombre y monto en $): se suma al TOTAL A GANAR.",
-                               "Valores brutos (antes de impuestos). La hoja «Ventas confirmadas» lista las ventas que ya cuentan para ti."], 1):
+                               "La hoja «Ventas confirmadas» lista las ventas que ya cuentan para ti.",
+                               NOTA_BRUTO, NOTA_UF], 1):
         h.texto(r + i, 1, linea, texto)
     # ── segunda hoja: las ventas confirmadas ──
     v = libro.hoja("Ventas confirmadas")

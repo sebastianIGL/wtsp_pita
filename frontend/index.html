@@ -285,6 +285,23 @@
   </style>
 <script>if (/[?&]embed=1(&|$)/.test(location.search)) document.documentElement.classList.add('embed')</script>
 <style>html.embed #cabecera-crm, html.embed #menu-lateral, html.embed #abrir-menu { display: none !important; }</style>
+<style>
+  /* ── Banner del proyecto: su foto a la derecha, el nombre a la izquierda sobre un velo que sigue el tema ── */
+  #banner-proyecto { position: relative; height: 156px; overflow: hidden; background: linear-gradient(120deg, #dbe7fb 0%, #b9cdf3 100%); }
+  #banner-proyecto.hidden { display: none; }
+  #banner-foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: right 35%; }
+  #banner-foto[hidden] { display: none; }
+  #banner-proyecto .banner-velo { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(241,245,249,.97) 0%, rgba(241,245,249,.9) 26%, rgba(241,245,249,.38) 52%, rgba(241,245,249,0) 76%); }
+  #banner-proyecto .banner-texto { position: relative; height: 100%; padding: 0 2rem 14px; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 6px; }
+  #banner-proyecto .banner-casa { width: 46px; height: 32px; color: #0b2a6b; flex: none; }
+  #banner-nombre { margin: 0; font-size: 2rem; font-weight: 800; line-height: 1.1; letter-spacing: -.01em; color: #0b2a6b; max-width: min(62%, 40rem); text-wrap: balance; overflow-wrap: anywhere; }
+  #banner-proyecto .banner-linea { display: block; width: 150px; height: 3px; border-radius: 2px; background: #0b2a6b; }
+  .dark #banner-proyecto { background: linear-gradient(120deg, #1e293b 0%, #0f172a 100%); }
+  .dark #banner-proyecto .banner-velo { background: linear-gradient(90deg, rgba(15,23,42,.95) 0%, rgba(15,23,42,.88) 26%, rgba(15,23,42,.4) 52%, rgba(15,23,42,0) 76%); }
+  .dark #banner-proyecto .banner-casa, .dark #banner-nombre { color: #f8fafc; }
+  .dark #banner-proyecto .banner-linea { background: #7c9cf5; }
+  @media (max-width: 640px) { #banner-proyecto { height: 118px; } #banner-proyecto .banner-texto { padding: 0 1rem 10px; } #banner-nombre { font-size: 1.35rem; max-width: 100%; } }
+</style>
 <link rel="stylesheet" href="/css/crm.css" />
 </head>
 <body class="min-h-screen font-sans transition-colors duration-200">
@@ -376,6 +393,17 @@
     </div>
     <p id="stat-tipologias" class="text-3xl font-bold text-violet-400 mt-1">—</p>
     <p class="text-xs sidebar-text mt-1 group-hover:text-violet-400 transition">Ver y gestionar →</p>
+  </div>
+</div>
+
+<!-- ═══════════════════ BANNER DEL PROYECTO (la foto que se sube en el proyecto; sin proyecto elegido no aparece) ═══════════════════ -->
+<div id="banner-proyecto" class="hidden" role="img" aria-label="Proyecto">
+  <img id="banner-foto" alt="" decoding="async" referrerpolicy="no-referrer" hidden />
+  <div class="banner-velo"></div>
+  <div class="banner-texto">
+    <svg class="banner-casa" viewBox="0 0 46 32" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17 23 3l20 14"/><path d="M9 14v15h28V14"/></svg>
+    <h2 id="banner-nombre"></h2>
+    <span class="banner-linea"></span>
   </div>
 </div>
 
@@ -1010,6 +1038,7 @@ let _idsPorGrupoFunnel = {}  // ids de clientes filtrados, agrupados por etapa d
 let _preservarPagina = false
 let clientes  = []
 let proyectos = []
+let _banner = null                         // el proyecto elegido para el banner de arriba (nombre y foto); null = sin banner
 let paginaActual = 1
 const POR_PAGINA = 30
 let _guardando = false
@@ -1068,6 +1097,7 @@ async function initAuth() {
 
   document.getElementById('empresa-nombre-header').textContent = _textoMigas(empresa, inmobiliaria, proyecto)
   document.title = `CRM QueSubsidio — ${proyecto ? proyecto.nombre : 'Todos los clientes'}`
+  _pintarBanner(proyecto)
 
   _supabase.auth.onAuthStateChange((event, s) => {
     if (!s) { window.top.location.href = '/login.html'; return }
@@ -1304,6 +1334,7 @@ async function api(method, path, body) {
 async function cargarProyectos() {
   try {
     proyectos = await api('GET', '/api/proyectos')
+    if (_banner) { const vigente = proyectos.find(p => String(p.id) === String(_banner.id)); if (vigente) _pintarBanner({ ..._banner, nombre: vigente.nombre || _banner.nombre, imagen_url: vigente.imagen_url }) }
     const statProj = document.getElementById('stat-projects'); if (statProj) statProj.textContent = proyectos.length
     const sel    = document.getElementById('f-proyecto')
     const filtro = document.getElementById('filtro-proyecto')
@@ -2127,6 +2158,20 @@ function _actualizarSelectorVista() {
   for (const [id, v] of [['vista-tabla', 'tabla'], ['vista-pipeline', 'pipeline'], ['vista-original', 'original']]) document.getElementById(id).setAttribute('aria-pressed', String(_vista === v))
 }
 
+// Banner del proyecto: el nombre y la foto del proyecto elegido (la de su ficha en el panel). Sin proyecto no se muestra; sin foto queda el fondo de color.
+function _pintarBanner(proyecto) {
+  _banner = proyecto && proyecto.nombre ? proyecto : null
+  const foto = document.getElementById('banner-foto')
+  if (_banner) {
+    document.getElementById('banner-nombre').textContent = _banner.nombre
+    document.getElementById('banner-proyecto').setAttribute('aria-label', 'Proyecto ' + _banner.nombre)
+    const url = String(_banner.imagen_url || '')
+    if (/^https:\/\//i.test(url) && foto.getAttribute('src') !== url) { foto.hidden = false; foto.onerror = () => { foto.hidden = true }; foto.src = url }
+    else if (!/^https:\/\//i.test(url)) { foto.hidden = true; foto.removeAttribute('src') }
+  }
+  _aplicarVisibilidadVista()
+}
+
 // Muestra u oculta cada pieza según la vista (y la pestaña: «Inbox» siempre usa su tabla de siempre).
 function _aplicarVisibilidadVista() {
   const nueva = _vista !== 'original', inbox = _filtroTab === 'inbox'
@@ -2134,6 +2179,7 @@ function _aplicarVisibilidadVista() {
   document.getElementById('hero-original').classList.toggle('hidden', verNueva)
   document.getElementById('stats-original').classList.toggle('hidden', verNueva)
   document.getElementById('cabecera-leads').classList.toggle('hidden', !verNueva)
+  document.getElementById('banner-proyecto').classList.toggle('hidden', !(verNueva && _banner))
   document.getElementById('vista-nueva').classList.toggle('hidden', !verNueva)
   document.getElementById('tabla-body').closest('.overflow-x-auto').classList.toggle('hidden', verNueva)
   document.getElementById('paginacion')?.classList.toggle('hidden', verNueva)
@@ -2796,6 +2842,7 @@ function _dibujarMontosCotizacion(d) {
     (r ? `<li>Arriendo mensual: <b class="val-text">${esc(r.arriendo)}</b></li>${r.rentabilidad ? `<li>Rentabilidad bruta anual: <b class="val-text">${esc(r.rentabilidad)}</b></li>` : ''}<li class="text-xs sub-text">${esc(r.nota)}.</li>` : '')
   document.getElementById('cot-avisos').innerHTML = cot.avisos.map(a => `<li>⚠ ${esc(a)}</li>`).join('')
   const docs = cot.documentos
+  document.getElementById('cot-pdf-aviso').classList.toggle('hidden', !!docs)              // sin tipo de cliente el PDF sale sin la lista de documentos: se avisa junto al botón
   document.getElementById('cot-tipo-docs').textContent = !docs ? 'Elige el tipo para agregar la lista de documentos que necesita.'
     : (docs.lista.length ? 'Se le pedirá: ' + docs.lista.join(' · ') : 'Ya entregó todos los documentos: el correo se lo agradece.') + ((docs.recibidos || []).length && docs.lista.length ? ` (ya entregó: ${docs.recibidos.join(', ')})` : '')
   document.getElementById('cot-viv-nombre').textContent = cot.tipologia.nombre || 'Vivienda'
@@ -5826,6 +5873,7 @@ async function guardarRegistrarInbox() {
         <ul id="cot-avisos" class="text-xs space-y-0.5" style="color:#d97706"></ul>
         <div class="flex items-center justify-between gap-3 flex-wrap">
           <button type="button" onclick="verPdfCotizacion()" class="text-xs px-3 py-1.5 rounded-lg glass sidebar-text hover:val-text transition">Ver PDF</button>
+          <span id="cot-pdf-aviso" class="text-xs hidden" style="color:#d97706" role="status">Elige el tipo de cliente para que el PDF incluya la lista de documentos.</span>
           <span id="cot-uf" class="text-xs sub-text"></span>
         </div>
         <fieldset class="space-y-2">

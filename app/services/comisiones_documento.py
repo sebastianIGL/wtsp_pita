@@ -17,7 +17,9 @@ from app.services import comisiones_vendedores as cv
 from app.services import cotizacion as cz
 
 _MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
-NOTA = "Valores brutos (antes de impuestos). Incluye solo ventas confirmadas. Los montos en pesos son aproximados."
+NOTA = "Incluye solo ventas confirmadas. Los montos en pesos son aproximados."
+NOTA_BRUTO = "* Valor en bruto (sin descuentos previsionales)."
+NOTA_UF = "** El cálculo de UF se considera el último día hábil del mes en que se concretó la venta."
 
 
 _ID = re.compile(r"^[0-9A-Za-z_-]{1,64}$")
@@ -117,7 +119,7 @@ def nombre_archivo(doc: Dict[str, Any]) -> str:
 
 def html_correo(doc: Dict[str, Any], con_excel: bool = False) -> str:
     n = len(doc["ventas"])
-    pesos = f" (aprox. {_xml(doc['total_pesos'])})" if doc.get("total_pesos") else ""
+    pesos = f" (aprox. {_xml(doc['total_pesos'])}**)" if doc.get("total_pesos") else ""
     bonos = (f'<p style="margin:0 0 14px;">Además, ganaste <b>{_xml(cz.fmt_clp(doc["bonos_clp"]))}</b> en bonos (uno por cada {cv.BONO_CADA} ventas completas de un mismo proyecto)'
              f'{"; en total, aprox. <b>" + _xml(doc["total_con_bonos"]) + "</b>" if doc.get("total_con_bonos") else ""}.</p>') if doc.get("bonos_clp") else ""
     excel = '<p style="margin:0 0 14px;">Con el Excel adjunto puedes estimar cuánto ganarías con más ventas: cambia la UF o el número de ventas y se recalcula solo.</p>' if con_excel else ""
@@ -127,8 +129,10 @@ def html_correo(doc: Dict[str, Any], con_excel: bool = False) -> str:
     <div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#222;">
       <h2 style="color:#1e3a5f;margin-bottom:4px;">Tus comisiones</h2>
       <p style="margin:0 0 14px;">Hola {_xml(doc['vendedor']['nombre'])}, te enviamos el detalle de tus comisiones de <b>{_xml(doc['periodo'])}</b>: {n} venta{'s' if n != 1 else ''} confirmada{'s' if n != 1 else ''},
-        con un total de <b>{_xml(_uf2(doc['total_uf']))}</b>{pesos}. El detalle va en el PDF adjunto.</p>
+        con un total de <b>{_xml(_uf2(doc['total_uf']))}</b>*{pesos}. El detalle va en el PDF adjunto.</p>
       {bonos}{excel}{pendiente}
+      <p style="font-size:12px;color:#777;margin:0 0 4px;">{_xml(NOTA_BRUTO)}</p>
+      <p style="font-size:12px;color:#777;margin:0 0 4px;">{_xml(NOTA_UF)}</p>
       <p style="font-size:12px;color:#777;">{_xml(NOTA)}</p>
       <p style="font-size:14px;">Cualquier duda, responde este correo.{firma}</p>
     </div>"""
@@ -170,16 +174,16 @@ def generar_pdf(doc: Dict[str, Any]) -> bytes:
     historia += [cabecera, Spacer(1, 10)]
 
     ufv = (doc.get("uf") or {}).get("valor")
-    filas: List[List[Any]] = [[P("Fecha", cab), P("Cliente", cab), P("Proyecto", cab), P("Valor", cab_der), P("Comisión", cab_der), P("Total", cab_der)]]
+    filas: List[List[Any]] = [[P("Fecha", cab), P("Cliente", cab), P("Proyecto", cab), P("Valor", cab_der), P("Comisión*", cab_der), P("Total", cab_der)]]
     final = False
     for v in doc["ventas"]:
         final = final or v["precio_final"]
-        valor = (cz.fmt_uf(v["valor_uf"]) + (" *" if v["precio_final"] else "")) if v.get("valor_uf") else "—"
+        valor = (cz.fmt_uf(v["valor_uf"]) + (" †" if v["precio_final"] else "")) if v.get("valor_uf") else "—"
         pesos = _pesos(v["comision_uf"], ufv)
         filas.append([P(_fecha_corta(v["fecha"])), P(v["cliente"]), P(v["proyecto"] + (f" · {v['tipologia']}" if v.get("tipologia") else "")), P(valor, derecha), P(v["regla"], derecha),
-                      Paragraph(_xml(cz._latin(_uf2(v["comision_uf"]))) + (f'<br/><font size="7" color="#5b6472">aprox. {_xml(pesos)}</font>' if pesos else ""), derecha)])
-    pesos_total = f"aprox. {doc['total_pesos']}" if doc.get("total_pesos") else ""
-    filas.append([P(""), P(""), P("Total de comisiones", ParagraphStyle("t", parent=base, fontName="Helvetica-Bold", textColor=azul)), P(""), P(""),
+                      Paragraph(_xml(cz._latin(_uf2(v["comision_uf"]))) + (f'<br/><font size="7" color="#5b6472">aprox. {_xml(pesos)}**</font>' if pesos else ""), derecha)])
+    pesos_total = f"aprox. {doc['total_pesos']}**" if doc.get("total_pesos") else ""
+    filas.append([P(""), P(""), P("Total de comisiones*", ParagraphStyle("t", parent=base, fontName="Helvetica-Bold", textColor=azul)), P(""), P(""),
                   Paragraph(_xml(cz._latin(_uf2(doc["total_uf"]))) + (f'<br/><font size="7" color="#5b6472">{_xml(pesos_total)}</font>' if pesos_total else ""), negrita_der)])
     tabla = Table(filas, colWidths=[ancho * 0.11, ancho * 0.2, ancho * 0.27, ancho * 0.14, ancho * 0.11, ancho * 0.17], repeatRows=1)
     tabla.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), azul), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LINEBELOW", (0, 1), (-1, -2), 0.4, colors.HexColor("#d9dfe8")),
@@ -198,9 +202,9 @@ def generar_pdf(doc: Dict[str, Any]) -> bytes:
                                 ("BACKGROUND", (0, -2 if doc.get("total_con_bonos") else -1), (-1, -1), tenue), ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
                                 ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4)]))
         historia += [Spacer(1, 10), tb]
-    notas = [NOTA]
+    notas = [NOTA_BRUTO, NOTA_UF, NOTA]
     if final:
-        notas.append("* Precio final de venta informado al confirmar la venta (por ejemplo, con un descuento de oferta).")
+        notas.append("† Precio final de venta informado al confirmar la venta (por ejemplo, con un descuento de oferta).")
     if doc.get("sin_comision"):
         notas.append(f"{doc['sin_comision']} venta(s) confirmada(s) todavía no tiene(n) comisión definida y no está(n) incluida(s) en el total.")
     if ufv:
