@@ -989,7 +989,9 @@
     document.getElementById('contenido-principal').classList.add('hidden')
     document.getElementById('marco').classList.remove('hidden')
     document.getElementById('marco-titulo').textContent = m.titulo
-    document.getElementById('marco-iframe').contentWindow.location.replace(m.url)      // siempre se recarga: el CRM usa la misma dirección para proyectos distintos
+    // siempre se recarga: el CRM usa la misma dirección para proyectos distintos. «v=2»: dirección nueva para el navegador, así no muestra una copia vieja guardada de estas páginas
+    // (las copias antiguas no llevaban la orden de revisar si hay versión nueva; el servidor ahora siempre la lleva)
+    document.getElementById('marco-iframe').contentWindow.location.replace(m.url + (m.url.includes('?') ? '&' : '?') + 'v=2')
     try { sessionStorage.setItem('crm_marco', JSON.stringify(m)) } catch (_) { /* sin almacenamiento */ }
     pintarAtajos()
   }

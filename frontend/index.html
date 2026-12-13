@@ -290,7 +290,6 @@
   #banner-proyecto { position: relative; height: 156px; overflow: hidden; background: linear-gradient(120deg, #dbe7fb 0%, #b9cdf3 100%); }
   #banner-proyecto.hidden { display: none; }
   #banner-foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: right 35%; }
-  #banner-foto[hidden] { display: none; }
   #banner-proyecto .banner-velo { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(241,245,249,.97) 0%, rgba(241,245,249,.9) 26%, rgba(241,245,249,.38) 52%, rgba(241,245,249,0) 76%); }
   #banner-proyecto .banner-texto { position: relative; height: 100%; padding: 0 2rem 14px; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 6px; }
   #banner-proyecto .banner-casa { width: 46px; height: 32px; color: #0b2a6b; flex: none; }
@@ -398,7 +397,7 @@
 
 <!-- ═══════════════════ BANNER DEL PROYECTO (la foto que se sube en el proyecto; sin proyecto elegido no aparece) ═══════════════════ -->
 <div id="banner-proyecto" class="hidden" role="img" aria-label="Proyecto">
-  <img id="banner-foto" alt="" decoding="async" referrerpolicy="no-referrer" hidden />
+  <img id="banner-foto" alt="" decoding="async" referrerpolicy="no-referrer" />
   <div class="banner-velo"></div>
   <div class="banner-texto">
     <svg class="banner-casa" viewBox="0 0 46 32" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17 23 3l20 14"/><path d="M9 14v15h28V14"/></svg>
@@ -1334,7 +1333,7 @@ async function api(method, path, body) {
 async function cargarProyectos() {
   try {
     proyectos = await api('GET', '/api/proyectos')
-    if (_banner) { const vigente = proyectos.find(p => String(p.id) === String(_banner.id)); if (vigente) _pintarBanner({ ..._banner, nombre: vigente.nombre || _banner.nombre, imagen_url: vigente.imagen_url }) }
+    try { const elegido = JSON.parse(sessionStorage.getItem('crm_proyecto') || 'null'), vigente = elegido && proyectos.find(p => String(p.id) === String(elegido.id)); if (vigente) _pintarBanner({ ...elegido, nombre: vigente.nombre || elegido.nombre, imagen_url: vigente.imagen_url }) } catch (e) { /* sin proyecto elegido */ }
     const statProj = document.getElementById('stat-projects'); if (statProj) statProj.textContent = proyectos.length
     const sel    = document.getElementById('f-proyecto')
     const filtro = document.getElementById('filtro-proyecto')
@@ -2158,17 +2157,17 @@ function _actualizarSelectorVista() {
   for (const [id, v] of [['vista-tabla', 'tabla'], ['vista-pipeline', 'pipeline'], ['vista-original', 'original']]) document.getElementById(id).setAttribute('aria-pressed', String(_vista === v))
 }
 
-// Banner del proyecto: el nombre y la foto del proyecto elegido (la de su ficha en el panel). Sin proyecto no se muestra; sin foto queda el fondo de color.
+// Banner del proyecto: el nombre y la foto del proyecto elegido (la de su ficha en el panel). SIN foto (o sin proyecto elegido) no se muestra nada: la pantalla queda como siempre.
+// Si la foto no carga, el banner se esconde.
 function _pintarBanner(proyecto) {
-  _banner = proyecto && proyecto.nombre ? proyecto : null
+  const url = String(proyecto && proyecto.imagen_url || '')
   const foto = document.getElementById('banner-foto')
+  _banner = proyecto && proyecto.nombre && /^https:\/\//i.test(url) ? proyecto : null
   if (_banner) {
     document.getElementById('banner-nombre').textContent = _banner.nombre
     document.getElementById('banner-proyecto').setAttribute('aria-label', 'Proyecto ' + _banner.nombre)
-    const url = String(_banner.imagen_url || '')
-    if (/^https:\/\//i.test(url) && foto.getAttribute('src') !== url) { foto.hidden = false; foto.onerror = () => { foto.hidden = true }; foto.src = url }
-    else if (!/^https:\/\//i.test(url)) { foto.hidden = true; foto.removeAttribute('src') }
-  }
+    if (foto.getAttribute('src') !== url) { foto.onerror = () => { _banner = null; foto.removeAttribute('src'); _aplicarVisibilidadVista() }; foto.src = url }
+  } else foto.removeAttribute('src')
   _aplicarVisibilidadVista()
 }
 

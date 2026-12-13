@@ -36,6 +36,7 @@ def _contexto_comun(request: Request) -> dict:
 
 
 templates = Jinja2Templates(directory="frontend", context_processors=[_contexto_comun])
+REVALIDAR = {"Cache-Control": "no-cache"}          # el navegador revisa si hay versión nueva antes de usar su copia (ver app/core/estaticos.py)
 
 
 # ── Landing pública ───────────────────────────────────────────────────────────
@@ -279,12 +280,12 @@ async def page_blog(request: Request):
 # ── Rutas de páginas (URLs limpias sin .html) ────────────────────────────────
 @router.get("/reset-password")
 async def page_reset_password():
-    return FileResponse("frontend/reset-password.html")
+    return FileResponse("frontend/reset-password.html", headers=REVALIDAR)
 
 
 @router.get("/panel")
 async def page_panel():
-    return FileResponse("frontend/panel.html")
+    return FileResponse("frontend/panel.html", headers=REVALIDAR)
 
 
 @router.get("/empresas")
@@ -324,4 +325,4 @@ async def page_proyecto_html():
 
 @router.get("/perfil")
 async def page_perfil():
-    return FileResponse("frontend/mi_camino.html")
+    return FileResponse("frontend/mi_camino.html", headers=REVALIDAR)

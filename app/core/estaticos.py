@@ -19,8 +19,20 @@ def es_interna(ruta: str) -> bool:
     return limpia in PAGINAS_JINJA or limpia == CARPETA_DE_FRAGMENTOS or limpia.startswith(CARPETA_DE_FRAGMENTOS + "/")
 
 
+REVALIDAR = (".html", ".js", ".css")
+
+
+def hay_que_revalidar(ruta: str) -> bool:
+    """Páginas, scripts y estilos: cambian con cada publicación, así que el navegador debe revisar si hay una versión nueva antes de usar su copia (sin esto, Chrome puede seguir mostrando
+    horas la copia vieja de una página sin preguntar). Las imágenes y demás archivos siguen como siempre."""
+    return ruta == "" or ruta.endswith("/") or ruta.lower().endswith(REVALIDAR)
+
+
 class FrontendEstatico(StaticFiles):
     async def get_response(self, path, scope):
         if es_interna(path):
             raise HTTPException(status_code=404)
-        return await super().get_response(path, scope)
+        respuesta = await super().get_response(path, scope)
+        if hay_que_revalidar(path):
+            respuesta.headers["Cache-Control"] = "no-cache"          # «no-cache» = guardar la copia pero preguntar siempre; con el ETag, si no cambió el servidor responde 304 sin reenviarla
+        return respuesta
