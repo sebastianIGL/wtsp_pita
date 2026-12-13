@@ -299,6 +299,19 @@
   .dark #banner-proyecto .banner-velo { background: linear-gradient(90deg, rgba(15,23,42,.95) 0%, rgba(15,23,42,.88) 26%, rgba(15,23,42,.4) 52%, rgba(15,23,42,0) 76%); }
   .dark #banner-proyecto .banner-casa, .dark #banner-nombre { color: #f8fafc; }
   .dark #banner-proyecto .banner-linea { background: #7c9cf5; }
+  #banner-proyecto { cursor: zoom-in; }
+  #banner-proyecto .banner-ampliar { position: absolute; right: 16px; bottom: 12px; display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 0; border-radius: 999px; font: inherit; font-size: 12px; font-weight: 600; color: #fff; background: rgba(15,23,42,.62); cursor: zoom-in; backdrop-filter: blur(4px); }
+  #banner-proyecto .banner-ampliar:hover { background: rgba(15,23,42,.82); }
+  #banner-proyecto .banner-ampliar:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  /* ── Visor: la foto del proyecto entera, en una ventana ── */
+  #visor-banner { position: fixed; inset: 0; z-index: 300; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(2,6,23,.88); backdrop-filter: blur(6px); }
+  #visor-banner.hidden { display: none; }
+  #visor-banner figure { margin: 0; max-width: min(96vw, 1200px); }
+  #visor-banner img { display: block; max-width: 100%; max-height: 82vh; margin: 0 auto; object-fit: contain; border-radius: 14px; box-shadow: 0 0 60px rgba(0,0,0,.5); }
+  #visor-banner figcaption { margin-top: 12px; text-align: center; font-size: 14px; font-weight: 600; color: #e2e8f0; }
+  #visor-banner .visor-cerrar { position: absolute; top: 14px; right: 18px; width: 40px; height: 40px; border: 0; border-radius: 999px; font-size: 22px; line-height: 1; color: #fff; background: rgba(255,255,255,.12); cursor: pointer; }
+  #visor-banner .visor-cerrar:hover { background: rgba(255,255,255,.24); }
+  #visor-banner .visor-cerrar:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   @media (max-width: 640px) { #banner-proyecto { height: 118px; } #banner-proyecto .banner-texto { padding: 0 1rem 10px; } #banner-nombre { font-size: 1.35rem; max-width: 100%; } }
 </style>
 <link rel="stylesheet" href="/css/crm.css" />
@@ -396,7 +409,7 @@
 </div>
 
 <!-- ═══════════════════ BANNER DEL PROYECTO (la foto que se sube en el proyecto; sin proyecto elegido no aparece) ═══════════════════ -->
-<div id="banner-proyecto" class="hidden" role="img" aria-label="Proyecto">
+<div id="banner-proyecto" class="hidden" role="group" aria-label="Proyecto" title="Ver la foto completa" onclick="abrirFotoBanner()">
   <img id="banner-foto" alt="" decoding="async" referrerpolicy="no-referrer" />
   <div class="banner-velo"></div>
   <div class="banner-texto">
@@ -404,6 +417,14 @@
     <h2 id="banner-nombre"></h2>
     <span class="banner-linea"></span>
   </div>
+  <button type="button" class="banner-ampliar" aria-label="Ver la foto del proyecto completa"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></svg>Ver foto</button>
+</div>
+<div id="visor-banner" class="hidden" role="dialog" aria-modal="true" aria-label="Foto del proyecto" onclick="cerrarFotoBanner()">
+  <button type="button" id="visor-banner-cerrar" class="visor-cerrar" aria-label="Cerrar la foto" onclick="cerrarFotoBanner()">✕</button>
+  <figure onclick="event.stopPropagation()">
+    <img id="visor-banner-img" alt="" decoding="async" referrerpolicy="no-referrer" />
+    <figcaption id="visor-banner-nombre"></figcaption>
+  </figure>
 </div>
 
 <!-- ═══════════════════ CABECERA DE «TABLA» Y «PIPELINE» (en «Original» está oculta) ═══════════════════ -->
@@ -1038,6 +1059,7 @@ let _preservarPagina = false
 let clientes  = []
 let proyectos = []
 let _banner = null                         // el proyecto elegido para el banner de arriba (nombre y foto); null = sin banner
+let _visorAnterior = null                  // lo que tenía el foco antes de abrir la foto completa (para devolvérselo al cerrar)
 let paginaActual = 1
 const POR_PAGINA = 30
 let _guardando = false
@@ -2171,6 +2193,29 @@ function _pintarBanner(proyecto) {
   _aplicarVisibilidadVista()
 }
 
+// La foto del banner entera, en una ventana: se abre con un clic en el banner y se cierra con la ✕, un clic afuera de la foto o la tecla Escape.
+function abrirFotoBanner() {
+  if (!_banner) return
+  const visor = document.getElementById('visor-banner')
+  document.getElementById('visor-banner-img').src = _banner.imagen_url               // ya validada: solo https
+  document.getElementById('visor-banner-nombre').textContent = _banner.nombre
+  _visorAnterior = document.activeElement
+  visor.classList.remove('hidden')
+  document.getElementById('visor-banner-cerrar').focus()
+  document.addEventListener('keydown', _visorTecla)
+}
+function cerrarFotoBanner() {
+  document.getElementById('visor-banner').classList.add('hidden')
+  document.getElementById('visor-banner-img').removeAttribute('src')
+  document.removeEventListener('keydown', _visorTecla)
+  if (_visorAnterior && _visorAnterior.focus) _visorAnterior.focus()
+  _visorAnterior = null
+}
+function _visorTecla(e) {
+  if (e.key === 'Escape') { e.stopPropagation(); cerrarFotoBanner() }
+  else if (e.key === 'Tab') { e.preventDefault(); document.getElementById('visor-banner-cerrar').focus() }          // lo único que se puede apretar adentro es la ✕
+}
+
 // Muestra u oculta cada pieza según la vista (y la pestaña: «Inbox» siempre usa su tabla de siempre).
 function _aplicarVisibilidadVista() {
   const nueva = _vista !== 'original', inbox = _filtroTab === 'inbox'
@@ -2179,6 +2224,7 @@ function _aplicarVisibilidadVista() {
   document.getElementById('stats-original').classList.toggle('hidden', verNueva)
   document.getElementById('cabecera-leads').classList.toggle('hidden', !verNueva)
   document.getElementById('banner-proyecto').classList.toggle('hidden', !(verNueva && _banner))
+  if (!(verNueva && _banner) && !document.getElementById('visor-banner').classList.contains('hidden')) cerrarFotoBanner()
   document.getElementById('vista-nueva').classList.toggle('hidden', !verNueva)
   document.getElementById('tabla-body').closest('.overflow-x-auto').classList.toggle('hidden', verNueva)
   document.getElementById('paginacion')?.classList.toggle('hidden', verNueva)
