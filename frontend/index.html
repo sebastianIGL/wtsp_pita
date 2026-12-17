@@ -760,7 +760,11 @@
             Fuerza Armada
           </label>
         </div>
-        <p class="text-xs sidebar-text mb-4" id="eval-docs-hint">Adjunta los 5 documentos para solicitar la pre-evaluación bancaria.</p>
+        <p class="text-xs sidebar-text mb-2" id="eval-docs-hint">Adjunta los 5 documentos para solicitar la pre-evaluación bancaria.</p>
+        <div class="flex items-center gap-3 flex-wrap mb-4">
+          <button type="button" id="btn-todos-docs" onclick="abrirDocsOtros()" class="text-xs px-3 py-1.5 rounded-lg glass sidebar-text hover:text-violet-400 transition" title="Todo lo que envió el cliente: verlo, descargarlo y clasificarlo">Ver todos los documentos recibidos <span id="todos-docs-n" class="font-semibold"></span></button>
+          <span id="todos-docs-aviso" class="text-xs hidden" style="color:#d97706" role="status"></span>
+        </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="eval-docs-grid">
 
@@ -3670,11 +3674,11 @@ async function abrirEvaluacion(id) {
 }
 
 // Orden fijo de los iconos de acción de un slot: visualizar → descargar → [ver todos, solo "otro"] → reclasificar
-function accionesSlotHTML(doc, tipo) {
+function accionesSlotHTML(doc, tipo, total = 1) {
   const id     = doc.id
   const datos  = `data-id="${esc(id)}" data-nombre="${esc(doc.nombre_archivo || '')}" data-mime="${esc(doc.mime_type || '')}"`
-  const verTodosHTML = tipo === 'otro' ? `
-    <button type="button" class="p-1 rounded text-indigo-400 hover:text-indigo-300 transition flex-shrink-0" title="Ver todos los documentos sin clasificar"
+  const verTodosHTML = (tipo === 'otro' || total > 1) ? `
+    <button type="button" class="p-1 rounded text-indigo-400 hover:text-indigo-300 transition flex-shrink-0" title="${total > 1 ? `Hay ${total} documentos de este tipo: ver todos` : 'Ver todos los documentos recibidos'}"
       onclick="event.preventDefault();event.stopPropagation();abrirDocsOtros()">
       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7"/></svg>
     </button>` : ''
@@ -3706,8 +3710,8 @@ function accionesSlotHTML(doc, tipo) {
 
 function poblarSlotsDocumentos(docs) {
   // Slots: mostrar el más reciente por tipo + acciones
-  const porTipo = {}
-  docs.forEach(d => { if (!porTipo[d.tipo]) porTipo[d.tipo] = d })
+  const porTipo = {}, cuantos = {}
+  docs.forEach(d => { cuantos[d.tipo] = (cuantos[d.tipo] || 0) + 1; if (!porTipo[d.tipo]) porTipo[d.tipo] = d })
 
   Object.entries(porTipo).forEach(([tipo, doc]) => {
     const slot = SLOT_POR_TIPO[tipo]
@@ -3721,7 +3725,7 @@ function poblarSlotsDocumentos(docs) {
     const nombre = (doc.nombre_archivo || '').length > 28
       ? (doc.nombre_archivo || '').slice(0,25) + '…'
       : (doc.nombre_archivo || 'Archivo subido')
-    lbl.textContent = `📎 ${nombre}`
+    lbl.textContent = `📎 ${nombre}` + (cuantos[tipo] > 1 ? ` · +${cuantos[tipo] - 1} más` : '')        // el espacio muestra el más reciente; «+N más» avisa que hay otros del mismo tipo
     lbl.classList.add('text-emerald-400')
     _evalDocsSeleccionados[slot] = doc
 
@@ -3734,13 +3738,24 @@ function poblarSlotsDocumentos(docs) {
       acciones.style.cssText = 'position:relative;z-index:10'
       drop.appendChild(acciones)
     }
-    acciones.innerHTML = accionesSlotHTML(doc, tipo)
+    acciones.innerHTML = accionesSlotHTML(doc, tipo, cuantos[tipo])
   })
+  actualizarResumenDocs(docs)
 
   // Un espacio que tenía un documento guardado y ya no lo tiene (se eliminó) vuelve a verse vacío. Un archivo recién elegido, todavía sin subir, se respeta.
   ;[1,2,3,4,5,6,7,8,9,10,11,12].forEach(n => {
     if (!porTipo[TIPOS_DOC[n]] && !(_evalDocsSeleccionados[n] instanceof File)) _vaciarSlot(n)
   })
+}
+
+// Resumen sobre los espacios: cuántos documentos hay en total (TODOS, tengan o no espacio propio) y cuántos faltan por clasificar.
+function actualizarResumenDocs(docs) {
+  const n = document.getElementById('todos-docs-n'), aviso = document.getElementById('todos-docs-aviso')
+  if (!n || !aviso) return
+  const sin = docs.filter(d => d.tipo === 'otro').length
+  n.textContent = `(${docs.length})`
+  aviso.textContent = sin ? `⚠ ${sin} sin clasificar` : ''
+  aviso.classList.toggle('hidden', !sin)
 }
 
 // Selector de reclasificación discreto, se abre solo al hacer clic en el icono de la etiqueta
@@ -3769,41 +3784,56 @@ function renderListaDocs(containerId, docs, esSinClasificar) {
     cont.innerHTML = `<p class="text-xs sidebar-text opacity-60">${esSinClasificar ? 'No hay documentos sin clasificar.' : 'Sin documentos clasificados.'}</p>`
     return
   }
-  const opcionesHTML = (tipoActual) => Object.entries(TIPOS_DOC_LABELS)
-    .map(([val, lbl]) => `<option value="${val}" ${val === tipoActual ? 'selected' : ''}>${lbl}</option>`).join('')
+  const opcionesHTML = (tipoActual) => {
+    const conocido = Object.prototype.hasOwnProperty.call(TIPOS_DOC_LABELS, tipoActual)
+    return (conocido ? '' : `<option value="${esc(tipoActual)}" selected>${esc(tipoActual || 'Sin tipo')}</option>`) +      // un tipo que la lista no conoce se muestra tal cual, no como si fuera el primero
+      Object.entries(TIPOS_DOC_LABELS).map(([val, lbl]) => `<option value="${val}" ${val === tipoActual ? 'selected' : ''}>${lbl}</option>`).join('')
+  }
+  const cuando = c => { const f = c ? new Date(c) : null; return f && !isNaN(f) ? f.toLocaleString('es-CL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Santiago' }) : '' }
 
   cont.innerHTML = docs.map(d => {
     const nombre = (d.nombre_archivo || 'Documento').length > 30
       ? (d.nombre_archivo || '').slice(0, 27) + '…'
       : (d.nombre_archivo || 'Documento')
+    const datos = `data-id="${esc(d.id)}" data-mime="${esc(d.mime_type || '')}" data-nombre="${esc(d.nombre_archivo || '')}"`
     return `
-      <div class="flex items-center gap-2 p-2 rounded-lg bg-slate-800/60 text-xs">
-        <p class="flex-1 min-w-0 val-text truncate" title="${esc(d.nombre_archivo || '')}">${esc(nombre)}</p>
-        <button type="button" class="p-1 rounded text-slate-400 hover:text-slate-200 transition flex-shrink-0" title="Visualizar"
-          data-id="${esc(d.id)}" data-mime="${esc(d.mime_type || '')}" data-nombre="${esc(d.nombre_archivo || '')}"
+      <div class="flex items-center gap-2 p-2 rounded-lg bg-slate-800/60 text-xs" data-doc-fila="${esc(d.id)}">
+        <div class="flex-1 min-w-0">
+          <p class="val-text truncate" title="${esc(d.nombre_archivo || '')}">${esc(nombre)}</p>
+          <p class="sidebar-text" style="font-size:10px">${esc(cuando(d.creado_en))}</p>
+        </div>
+        <button type="button" class="p-1 rounded text-slate-400 hover:text-slate-200 transition flex-shrink-0" title="Visualizar" aria-label="Visualizar" ${datos}
           onclick="previsualizarDocEval(this.dataset.id, this.dataset.mime, this.dataset.nombre)">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
         </button>
-        <select class="bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-[11px] val-text flex-shrink-0"
+        <button type="button" class="p-1 rounded text-sky-400 hover:text-sky-300 transition flex-shrink-0" title="Descargar" aria-label="Descargar" ${datos}
+          onclick="descargarDocEval(this.dataset.id, this.dataset.nombre)">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+        </button>
+        <select class="bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-[11px] val-text flex-shrink-0" style="max-width:11rem" aria-label="Tipo de documento"
           data-doc-id="${esc(d.id)}" onchange="reclasificarDocumento(this)">
           ${opcionesHTML(d.tipo)}
         </select>
         ${_esAdmin(_perfil?.rol) ? `
-        <button type="button" class="p-1 rounded text-slate-500 hover:text-red-400 transition flex-shrink-0" title="Eliminar documento"
-          data-id="${esc(d.id)}" data-nombre="${esc(d.nombre_archivo || '')}"
+        <button type="button" class="p-1 rounded text-slate-500 hover:text-red-400 transition flex-shrink-0" title="Eliminar documento" aria-label="Eliminar documento" ${datos}
           onclick="eliminarDocumentoEval(this.dataset.id, this.dataset.nombre)">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-        </button>` : ''}
+        </button>` : `
+        <button type="button" class="p-1 rounded text-slate-500 hover:text-red-400 transition flex-shrink-0" title="Quitar documento (queda de respaldo)" aria-label="Quitar documento" ${datos}
+          onclick="quitarDocumentoEval(this.dataset.id, this.dataset.nombre)">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+        </button>`}
       </div>`
   }).join('')
 }
 
 function refrescarDocsOtrosPopup() {
-  const box = document.getElementById('docs-clasificados-lista')
-  const estabaAbierto = !box.classList.contains('hidden')
-  renderListaDocs('docs-otros-lista', _docsEvalCache.filter(d => d.tipo === 'otro'), true)
-  renderListaDocs('docs-clasificados-lista', _docsEvalCache.filter(d => d.tipo !== 'otro'), false)
-  box.classList.toggle('hidden', !estabaAbierto)
+  const otros = _docsEvalCache.filter(d => d.tipo === 'otro'), clasificados = _docsEvalCache.filter(d => d.tipo !== 'otro')
+  renderListaDocs('docs-otros-lista', otros, true)
+  renderListaDocs('docs-clasificados-lista', clasificados, false)
+  document.getElementById('docs-otros-n').textContent = `(${otros.length})`
+  document.getElementById('docs-clasificados-n').textContent = `(${clasificados.length})`
+  document.getElementById('docs-total-n').textContent = `· ${_docsEvalCache.length} en total`
 }
 
 function abrirDocsOtros() {
@@ -3813,14 +3843,6 @@ function abrirDocsOtros() {
 
 function cerrarDocsOtros() {
   document.getElementById('modal-docs-otros').classList.add('hidden')
-}
-
-function toggleDocsClasificados() {
-  const box = document.getElementById('docs-clasificados-lista')
-  const btn = document.getElementById('btn-toggle-clasificados')
-  const seVaAAbrir = box.classList.contains('hidden')
-  box.classList.toggle('hidden')
-  btn.textContent = seVaAAbrir ? 'Ocultar documentos clasificados' : 'Ver documentos ya clasificados'
 }
 
 let _docsEvalCache = []
@@ -6365,20 +6387,19 @@ async function guardarRegistrarInbox() {
 
 <!-- ═══ MODAL DOCUMENTOS SIN CLASIFICAR ═══ -->
 <div id="modal-docs-otros" class="hidden fixed inset-0 modal-bg flex items-center justify-center z-[70] p-4">
-  <div class="glass rounded-2xl shadow-2xl flex flex-col" style="width:100%;max-width:480px;max-height:85vh">
+  <div class="glass rounded-2xl shadow-2xl flex flex-col" style="width:100%;max-width:640px;max-height:85vh">
     <div class="flex items-center justify-between px-5 py-3 border-b" style="border-color:rgba(255,255,255,0.08)">
-      <span class="text-sm font-semibold val-text">Documentos sin clasificar</span>
+      <span class="text-sm font-semibold val-text">Documentos recibidos <span id="docs-total-n" class="font-normal sidebar-text"></span></span>
       <button onclick="cerrarDocsOtros()" class="ml-3 p-1.5 rounded-lg hover:bg-slate-700 text-slate-400 hover:text-white transition flex-shrink-0">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
       </button>
     </div>
     <div class="flex-1 overflow-y-auto px-5 py-4">
+      <p class="text-xs sidebar-text mb-3">Todo lo que envió el cliente, sin importar el nombre del archivo. Puedes visualizarlo, descargarlo y cambiarle el tipo.</p>
+      <p class="text-xs font-semibold val-text mb-1.5">Sin clasificar <span id="docs-otros-n" class="font-normal sidebar-text"></span></p>
       <div id="docs-otros-lista" class="space-y-1.5"></div>
-      <button type="button" id="btn-toggle-clasificados" onclick="toggleDocsClasificados()"
-        class="text-xs sidebar-text hover:text-indigo-400 transition mt-4">
-        Ver documentos ya clasificados
-      </button>
-      <div id="docs-clasificados-lista" class="hidden space-y-1.5 mt-2"></div>
+      <p class="text-xs font-semibold val-text mt-5 mb-1.5">Clasificados <span id="docs-clasificados-n" class="font-normal sidebar-text"></span></p>
+      <div id="docs-clasificados-lista" class="space-y-1.5"></div>
     </div>
   </div>
 </div>

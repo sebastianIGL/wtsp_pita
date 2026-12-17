@@ -310,6 +310,8 @@ async def api_descargar_documento(cliente_id: int, doc_id: str, request: Request
         if not docs:
             return Response(content="Documento no encontrado", status_code=404)
         doc = docs[0]
+        if not doc.get("url_storage"):          # el registro existe pero el archivo no llegó a guardarse (falló la subida): se dice claro en vez de un error genérico
+            return Response(content="Este documento quedó registrado pero su archivo no se guardó. Pídele al cliente que lo envíe de nuevo.", status_code=404, media_type="text/plain")
         file_bytes = await _descargar_documento_storage(doc["url_storage"])
         mime = doc.get("mime_type") or "application/octet-stream"
         nombre = re.sub(r'[^\w\-_\. ]', '_', doc.get("nombre_archivo") or "documento")
