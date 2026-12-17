@@ -50,11 +50,12 @@ def _docs_requeridos(datos: Dict) -> Dict[str, Dict]:
     return result
 
 
-# Palabras clave para clasificar documentos por nombre de archivo
+# Palabras clave para clasificar documentos por nombre de archivo. Regla del dueño (2026-12-17): si el nombre no dice claramente qué es, el documento queda «otro» (se ve como «Sin clasificar»
+# en el CRM y alguien lo clasifica), en vez de adivinar: un tipo equivocado cuenta como entregado un documento que no lo está.
 _KEYWORDS_TIPO: List[tuple] = [
     ("liquidacion_sueldo", ["liquidacion", "liquidación", "sueldo", "remuneracion", "remuneración", "renta"]),
-    ("carnet_identidad",   ["carnet", "cedula", "cédula", "ci_", "dni", "identidad", "rut"]),
-    ("antiguedad_laboral", ["antiguedad", "antigüedad", "contrato", "laboral", "empleador"]),
+    ("carnet_identidad",   ["carnet", "cedula", "cédula", "ci_", "dni", "identidad"]),             # sin «rut»: aparece en muchos documentos (el RUT del empleador, «cuenta RUT»…) y no es una cédula
+    ("antiguedad_laboral", ["antiguedad", "antigüedad", "contrato", "laboral"]),                    # sin «empleador»: también está en el certificado de cotizaciones. Ante la duda queda «otro» (Sin clasificar)
     ("certificado_afp",    ["afp", "prevision", "previsión", "pension", "pensión", "retiro"]),
     ("libreta_ahorro",     ["libreta", "ahorro", "cartola", "cuenta_vista", "cuenta_rut", "cuentarut", "saldo"]),
     ("informe_deudas",     ["informe_de_deudas", "informe_deuda", "deudas", "dicom", "clave_unica", "claveunica"]),
