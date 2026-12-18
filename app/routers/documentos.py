@@ -21,7 +21,7 @@ from app.core.utilidades import _normalize_phone
 from app.services.avisos import _notificar_recordatorio_estado
 from app.services.clientes_datos import marcar_en_evaluacion, nota_del_sistema
 from app.services.documentos import _CAMPOS_CALIFICACION, documentos_pendientes
-from app.services.documentos_prospecto import descartar_documento, falta_columna_descartado, insertar_documento, leer_documentos, obtener_documentos_prospecto
+from app.services.documentos_prospecto import descartar_documento, falta_columna_descartado, insertar_documento, leer_documentos, obtener_documentos_prospecto, restaurar_documento
 from app.services.evaluacion_email import CONDICION_LABEL, _enviar_email_evaluacion
 from app.services import codeudor as cod
 from app.services import evaluacion_programada as ep
@@ -253,31 +253,49 @@ async def api_upload_documento(
             mime_type=mime_type,
         )
 
-        # Reemplazar si ya existe un doc del mismo tipo para este prospecto
-        existente = await leer_documentos({"prospecto_id": f"eq.{prospecto_id}", "tipo": f"eq.{tipo}", "limit": "1"})
-        reemplazo_en_sitio = False
-        if existente:
+        # Desde aquí el archivo ya está en Storage: si algo falla antes de dejar su registro, se DESHACE todo (se borra el archivo y el documento anterior vuelve a estar vigente). Antes quedaba el
+        # archivo suelto (sin registro) y, como el CRM muestra el error, el ejecutivo reintentaba y se acumulaban copias (49 archivos sueltos al 2026-12-17).
+        reemplazado_id = None
+        try:
+            # Reemplazar si ya existe un doc del mismo tipo para este prospecto
+            existente = await leer_documentos({"prospecto_id": f"eq.{prospecto_id}", "tipo": f"eq.{tipo}", "limit": "1"})
+            reemplazo_en_sitio = False
+            if existente:
+                try:
+                    await descartar_documento(existente[0]["id"], perfil["id"])      # el anterior queda de respaldo y el nuevo ocupa su lugar
+                    reemplazado_id = existente[0]["id"]
+                except Exception as e:
+                    if not falta_columna_descartado(e):
+                        raise
+                    reemplazo_en_sitio = True                                        # todavía sin el SQL: se reemplaza como siempre
+            if existente and reemplazo_en_sitio:
+                doc_id = existente[0]["id"]
+                doc = await _supabase_request("PATCH", f"/Documento?id=eq.{doc_id}",
+                    json={"nombre_archivo": file.filename or nombre_final,
+                          "url_storage": url_storage, "mime_type": mime_type},
+                    extra_headers={"Prefer": "return=representation"})
+                doc = doc[0] if isinstance(doc, list) and doc else {}
+            else:
+                doc = await insertar_documento(
+                    prospecto_id=prospecto_id,
+                    tipo=tipo,
+                    nombre_archivo=file.filename or nombre_final,
+                    url_storage=url_storage,
+                    mime_type=mime_type,
+                )
+                if not doc.get("id"):                                                # la base no devolvió el registro: no hay forma de saber que quedó guardado
+                    raise RuntimeError("La base no confirmó el registro del documento")
+        except Exception:
+            if reemplazado_id:
+                try:
+                    await restaurar_documento(reemplazado_id)                        # el documento anterior sigue vigente
+                except Exception:
+                    logger.warning("No se pudo restaurar el documento %s tras un fallo al subir su reemplazo", reemplazado_id)
             try:
-                await descartar_documento(existente[0]["id"], perfil["id"])      # el anterior queda de respaldo y el nuevo ocupa su lugar
-            except Exception as e:
-                if not falta_columna_descartado(e):
-                    raise
-                reemplazo_en_sitio = True                                        # todavía sin el SQL: se reemplaza como siempre
-        if existente and reemplazo_en_sitio:
-            doc_id = existente[0]["id"]
-            doc = await _supabase_request("PATCH", f"/Documento?id=eq.{doc_id}",
-                json={"nombre_archivo": file.filename or nombre_final,
-                      "url_storage": url_storage, "mime_type": mime_type},
-                extra_headers={"Prefer": "return=representation"})
-            doc = doc[0] if isinstance(doc, list) and doc else {}
-        else:
-            doc = await insertar_documento(
-                prospecto_id=prospecto_id,
-                tipo=tipo,
-                nombre_archivo=file.filename or nombre_final,
-                url_storage=url_storage,
-                mime_type=mime_type,
-            )
+                await _eliminar_documento_storage(url_storage)                       # no queda un archivo sin registro
+            except Exception:
+                logger.warning("No se pudo borrar el archivo huérfano de un fallo al subir (%s)", url_storage)
+            raise
 
         return {"ok": True, "documento": doc, "prospecto_id": prospecto_id}
 
