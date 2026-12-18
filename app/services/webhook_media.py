@@ -68,9 +68,12 @@ async def _procesar_media(
         url_storage = None
         if prospecto_id:
             try:
+                # Ruta única: «{conversación}/{id del archivo en WhatsApp}_{nombre}». Antes era solo el nombre, y si el cliente enviaba otra vez un archivo con el mismo nombre (los informes
+                # de la CMF se llaman todos «informe_deudas_{rut}.pdf») Storage lo rechazaba y el documento quedaba registrado SIN archivo. El nombre que ve el CRM no cambia.
+                nombre_en_storage = nombre_archivo if nombre_archivo.startswith(media_id) else f"{media_id}_{nombre_archivo}"
                 url_storage = await subir_a_storage(
                     file_bytes=file_bytes,
-                    nombre_archivo=nombre_archivo,
+                    nombre_archivo=nombre_en_storage,
                     prospecto_id=prospecto_id,
                     mime_type=mime_type,
                 )

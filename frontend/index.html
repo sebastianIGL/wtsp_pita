@@ -3725,7 +3725,9 @@ function poblarSlotsDocumentos(docs) {
     const nombre = (doc.nombre_archivo || '').length > 28
       ? (doc.nombre_archivo || '').slice(0,25) + '…'
       : (doc.nombre_archivo || 'Archivo subido')
-    lbl.textContent = `📎 ${nombre}` + (cuantos[tipo] > 1 ? ` · +${cuantos[tipo] - 1} más` : '')        // el espacio muestra el más reciente; «+N más» avisa que hay otros del mismo tipo
+    const sinArchivo = doc.url_storage === null                                                        // registrado, pero su archivo no se guardó (falló la subida)
+    lbl.textContent = (sinArchivo ? `⚠ ${nombre} · sin archivo: pídelo de nuevo` : `📎 ${nombre}`) + (cuantos[tipo] > 1 ? ` · +${cuantos[tipo] - 1} más` : '')        // el espacio muestra el más reciente; «+N más» avisa que hay otros del mismo tipo
+    lbl.style.color = sinArchivo ? '#d97706' : ''
     lbl.classList.add('text-emerald-400')
     _evalDocsSeleccionados[slot] = doc
 
@@ -3796,20 +3798,22 @@ function renderListaDocs(containerId, docs, esSinClasificar) {
       ? (d.nombre_archivo || '').slice(0, 27) + '…'
       : (d.nombre_archivo || 'Documento')
     const datos = `data-id="${esc(d.id)}" data-mime="${esc(d.mime_type || '')}" data-nombre="${esc(d.nombre_archivo || '')}"`
+    const sinArchivo = d.url_storage === null                          // registrado pero sin archivo: no hay nada que visualizar ni descargar
     return `
       <div class="flex items-center gap-2 p-2 rounded-lg bg-slate-800/60 text-xs" data-doc-fila="${esc(d.id)}">
         <div class="flex-1 min-w-0">
           <p class="val-text truncate" title="${esc(d.nombre_archivo || '')}">${esc(nombre)}</p>
           <p class="sidebar-text" style="font-size:10px">${esc(cuando(d.creado_en))}</p>
+          ${sinArchivo ? '<p style="font-size:10px;color:#d97706" data-sin-archivo>⚠ Sin archivo guardado: pídele al cliente que lo envíe de nuevo</p>' : ''}
         </div>
-        <button type="button" class="p-1 rounded text-slate-400 hover:text-slate-200 transition flex-shrink-0" title="Visualizar" aria-label="Visualizar" ${datos}
+        ${sinArchivo ? '' : `<button type="button" class="p-1 rounded text-slate-400 hover:text-slate-200 transition flex-shrink-0" title="Visualizar" aria-label="Visualizar" ${datos}
           onclick="previsualizarDocEval(this.dataset.id, this.dataset.mime, this.dataset.nombre)">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
         </button>
         <button type="button" class="p-1 rounded text-sky-400 hover:text-sky-300 transition flex-shrink-0" title="Descargar" aria-label="Descargar" ${datos}
           onclick="descargarDocEval(this.dataset.id, this.dataset.nombre)">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-        </button>
+        </button>`}
         <select class="bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-[11px] val-text flex-shrink-0" style="max-width:11rem" aria-label="Tipo de documento"
           data-doc-id="${esc(d.id)}" onchange="reclasificarDocumento(this)">
           ${opcionesHTML(d.tipo)}
@@ -3983,6 +3987,7 @@ function _vaciarSlot(n) {
   drop.querySelector('.doc-rc-box')?.remove()
   const lbl = document.getElementById(`doc-label-${n}`)
   lbl.textContent = PLACEHOLDERS_DOC[n]
+  lbl.style.color = ''
   lbl.classList.remove('text-emerald-400')
   delete _evalDocsSeleccionados[n]
 }
