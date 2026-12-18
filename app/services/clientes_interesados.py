@@ -23,7 +23,8 @@ HORAS_AMARILLO, HORAS_ROJO = 24, 48
 LOTE = 100
 # Estados que cambia el bot solo (no son atención de una persona): «Sin contactar», «Primer WA», y los que siguen a la conversación (``ESTADO_POR_PASO``).
 ESTADOS_AUTOMATICOS = frozenset({"sin_contactar", "primer_wtsp", "interesado", "enviando_docs", "por_evaluar"})
-ESTADOS_CERRADOS = frozenset({"no_interesado", "no_califica", "cierre_perdido", "descartado"})
+# Cerrados: los que ya no necesitan atención. «Compra» (venta lograda) cuenta como cerrado: sus documentos quedan guardados, pero no hay nada pendiente que atender (se ven con «Mostrar también cerrados»).
+ESTADOS_CERRADOS = frozenset({"no_interesado", "no_califica", "cierre_perdido", "descartado", "compra"})
 
 
 def _fecha(v: Any) -> Optional[datetime]:
