@@ -4,6 +4,7 @@ la conversación y el paso en que va, leer uno por id y cambiarle el proyecto. A
 Movido sin cambios desde main.py (Fase 6, tramo 2, lote C2).
 """
 import asyncio
+import logging
 from typing import Any, Dict, Optional
 
 from app.clients.supabase import _supabase_request
@@ -12,6 +13,8 @@ from app.services import clientes_datos as cd
 from app.services.avisos import _notificar_interesado
 from app.services.documentos import _CAMPOS_CALIFICACION
 from app.services.temperatura import recalcular_cliente
+
+logger = logging.getLogger("wtsp_pita")
 
 
 # Campos que tienen columna propia en Prospecto (no van al blob datos)
@@ -108,7 +111,7 @@ async def actualizar_datos_prospecto(
     rows = await _supabase_request(
         "GET",
         "/Prospecto",
-        params={"id": f"eq.{prospecto_id}", "select": "datos,paso,opt_out,cliente_id,motivo_no_interesado,motivo_no_califica"},
+        params={"id": f"eq.{prospecto_id}", "select": "datos,paso,opt_out,cliente_id,motivo_no_interesado,motivo_no_califica,quiere_contacto_ejecutivo"},
     )
     if not rows:
         return
@@ -148,6 +151,11 @@ async def actualizar_datos_prospecto(
         json=update,
     )
 
+    if campos_columna.get("quiere_contacto_ejecutivo") is True and not rows[0].get("quiere_contacto_ejecutivo"):          # lo pide AHORA (antes no): se guarda cuándo, para medir cuánto tardan en atenderlo
+        try:
+            await _supabase_request("PATCH", "/Prospecto", params={"id": f"eq.{prospecto_id}"}, json={"pidio_ejecutivo_en": _utc_now_iso()}, extra_headers={"Prefer": "return=minimal"})
+        except Exception as e:                                # sin la columna (falta el SQL 2026-12-17_pidio_ejecutivo_en) o un fallo de la base: no se pierde nada más
+            logger.warning("No se pudo guardar cuándo pidió ejecutivo (%s)", type(e).__name__)
     if siguiente_paso in cd.CIERRE_POR_PASO:                  # el bot detectó que no califica / no está interesado: estado + nota con el motivo + aviso al ejecutivo
         clave = "motivo_no_califica" if siguiente_paso == "NO_CALIFICA" else "motivo_no_interesado"
         await cd.cerrar_por_conversacion(rows[0].get("cliente_id"), siguiente_paso, campos_columna.get(clave) or rows[0].get(clave))

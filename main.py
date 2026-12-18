@@ -46,6 +46,7 @@ from app.routers.directorio_admin import router as directorio_admin_router
 from app.routers.gasto import router as gasto_router
 from app.routers.llamadas import router as llamadas_router
 from app.routers.comisiones import router as comisiones_router
+from app.routers.interesados import router as interesados_router
 from app.routers.tickets import router as tickets_router
 from app.core.logging_config import RequestContextMiddleware, configurar_logging
 from app.core.user_cache import user_cache
@@ -265,6 +266,7 @@ app.include_router(documentos_router)
 
 app.include_router(directorio_admin_router)   # editor del directorio de subsidios (solo el dueño)
 app.include_router(comisiones_router)   # calculadora de comisiones (planes por proyecto)
+app.include_router(interesados_router)   # clientes más interesados: documentos enviados y quién pidió ejecutivo (panel de administración)
 app.include_router(tickets_router)   # ticketera: reportes de errores y mejoras que revisa el owner
 app.include_router(gasto_router)   # pestaña «Gasto» del panel de administración (IA y WhatsApp por cliente)
 app.include_router(llamadas_router)   # registro de llamadas a un cliente («Registré una llamada»)

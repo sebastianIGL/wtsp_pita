@@ -161,6 +161,11 @@
         <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h-6m6 0v.01M9 11v.01M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z"/></svg>
         Comisiones
       </button>
+      <button onclick="mostrarTab('interesados')" id="tab-interesados"
+        class="tab-btn flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition w-full sidebar-text hover:text-violet-400">
+        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.879 16.121A3 3 0 1012.015 11L11 14H9c0 .768.293 1.536.879 2.121z"/></svg>
+        Interesados
+      </button>
       <div class="my-2 border-t header-border"></div>
       <button onclick="mostrarTab('logs')" id="tab-logs"
         class="tab-btn flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition w-full sidebar-text hover:text-violet-400">
@@ -558,6 +563,30 @@
         </div>
         <div id="cv-proyectos"></div>
       </div>
+    </div>
+  </div>
+
+  <!-- TAB: CLIENTES INTERESADOS (documentos enviados y quienes piden ejecutivo, de todos los ejecutivos) -->
+  <div id="panel-interesados" class="hidden">
+    <div class="mb-5">
+      <h2 class="text-xl font-semibold val-text">Clientes interesados</h2>
+      <p class="sidebar-text text-sm mt-1">Quiénes enviaron documentos y quiénes pidieron hablar con un ejecutivo, de <b>todos los ejecutivos</b>, y si ya los están atendiendo. Un cliente está <b>atendido</b> cuando, después de su último documento (o de que pidió ejecutivo), una persona del equipo contestó una llamada, dejó una nota, envió una cotización o cambió su estado. Si nadie lo hizo: en amarillo desde 24 h y en rojo desde 48 h.</p>
+    </div>
+    <div id="int-estado" class="sidebar-text text-sm" role="status">Cargando…</div>
+    <div id="int-contenido" class="hidden space-y-4">
+      <div class="glass rounded-2xl p-5 flex flex-wrap items-end gap-4">
+        <div><label class="block text-xs sidebar-text mb-1" for="int-ejecutivo">Ejecutivo</label><select id="int-ejecutivo" onchange="dibujarInteresados()" class="rounded-lg px-3 py-2 text-sm"></select></div>
+        <div><label class="block text-xs sidebar-text mb-1" for="int-proyecto">Proyecto</label><select id="int-proyecto" onchange="dibujarInteresados()" class="rounded-lg px-3 py-2 text-sm"></select></div>
+        <label class="flex items-center gap-2 text-sm val-text cursor-pointer pb-2"><input id="int-sin-atender" type="checkbox" onchange="dibujarInteresados()" class="w-4 h-4"> Solo sin atender</label>
+        <label class="flex items-center gap-2 text-sm val-text cursor-pointer pb-2"><input id="int-cerrados" type="checkbox" onchange="dibujarInteresados()" class="w-4 h-4"> Mostrar también cerrados</label>
+        <button type="button" onclick="cargarInteresados()" class="text-xs px-3 py-2 rounded-lg glass sidebar-text hover:text-violet-400 transition mb-1">Actualizar</button>
+      </div>
+      <div class="flex flex-wrap items-center gap-2" id="int-pestanas" role="tablist">
+        <button type="button" id="int-pest-documentos" role="tab" onclick="cambiarPestanaInteresados('documentos')" class="text-sm px-4 py-2 rounded-lg font-medium transition"></button>
+        <button type="button" id="int-pest-solicitan" role="tab" onclick="cambiarPestanaInteresados('solicitan')" class="text-sm px-4 py-2 rounded-lg font-medium transition"></button>
+        <span id="int-resumen" class="text-xs sidebar-text ml-2"></span>
+      </div>
+      <div class="glass rounded-2xl overflow-x-auto" id="int-tabla"></div>
     </div>
   </div>
 
@@ -983,7 +1012,7 @@
 
   // ── Tabs ─────────────────────────────────────────────────────────────────
   function mostrarTab(tab) {
-    ['tickets', 'usuarios', 'gasto', 'comisiones', 'inmobiliarias', 'logs', 'plantillas', 'logswa', 'ejecutivos', 'scraping', 'subsidios'].forEach(t => {
+    ['tickets', 'usuarios', 'gasto', 'comisiones', 'interesados', 'inmobiliarias', 'logs', 'plantillas', 'logswa', 'ejecutivos', 'scraping', 'subsidios'].forEach(t => {
       const panelT = document.getElementById(`panel-${t}`); if (!panelT) return
       document.getElementById(`panel-${t}`).classList.toggle('hidden', t !== tab);
       const btn = document.getElementById(`tab-${t}`);
@@ -1002,6 +1031,63 @@
     if (tab === 'tickets') montarTicketera();
     if (tab === 'gasto') cargarGasto();
     if (tab === 'comisiones') cargarComisionesVendedores();
+    if (tab === 'interesados') cargarInteresados();
+  }
+
+  // ── Clientes interesados: documentos enviados y quienes piden ejecutivo (owner y administradores; el servidor también lo exige) ──
+  let _int = null, _intPestana = 'documentos'
+  const _INT_COLOR = { atendido: ['#059669', 'rgba(5,150,105,.14)'], amarillo: ['#d97706', 'rgba(217,119,6,.16)'], rojo: ['#dc2626', 'rgba(220,38,38,.14)'], reciente: ['#64748b', 'rgba(100,116,139,.14)'] }
+  const _INT_ESTADOS = { sin_contactar: 'Sin contactar', primer_wtsp: 'Primer WA', primer_llamado: 'Primer llamado', interesado: 'Interesado', sin_rsh: 'Sin RSH', creando_rsh: 'Creando RSH', enviando_docs: 'Enviando docs', por_evaluar: 'Por evaluar', en_evaluacion: 'En evaluación', cotizacion_enviada: 'Cotización enviada', aprobado: 'Aprobado', compra: 'Compra', no_interesado: 'No interesado', no_califica: 'No califica', cierre_perdido: 'Cierre perdido', descartado: 'Descartado' }
+  const _intHoras = h => h == null ? '' : h < 48 ? `${Math.max(1, Math.round(h))} h` : `${Math.floor(h / 24)} d`
+  const _intFecha = iso => { const f = iso ? new Date(iso) : null; return f && !isNaN(f) ? f.toLocaleString('es-CL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Santiago' }) : '—' }
+  const _intHace = iso => { const f = iso ? new Date(iso) : null; return f && !isNaN(f) ? 'hace ' + _intHoras(Math.max(0, (Date.now() - f.getTime()) / 36e5)) : '' }
+  function _intAtencion(a) {
+    const [color, fondo] = _INT_COLOR[a.estado] || _INT_COLOR.reciente
+    const texto = a.estado === 'atendido' ? `Atendido · ${a.por}${a.tardo_horas != null ? ' · en ' + _intHoras(a.tardo_horas) : ''}` : a.estado === 'reciente' ? `Reciente · ${_intHoras(a.horas)}` : `Sin atender · ${_intHoras(a.horas)}`
+    return `<span class="inline-block text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap" style="color:${color};background:${fondo}">${esc(texto)}</span>${a.intentos ? `<span class="block text-xs sidebar-text mt-1">${a.intentos} llamada${a.intentos === 1 ? '' : 's'} sin respuesta</span>` : ''}`
+  }
+  function _intDocs(d) {
+    const pct = d.requeridos ? Math.min(100, Math.round(d.recibidos * 100 / d.requeridos)) : 0
+    const faltan = d.faltan.length ? 'Faltan: ' + d.faltan.map(f => `${f.nombre} (${f.faltan})`).join(', ') : 'Tiene todo lo requerido'
+    const color = pct >= 100 ? '#059669' : pct >= 50 ? '#7c3aed' : '#64748b'
+    return `<div title="${esc(faltan)}" style="min-width:7.5rem"><b class="val-text">${d.recibidos} de ${d.requeridos}</b><span class="block rounded-full mt-1" style="height:5px;background:rgba(148,163,184,.3)"><span class="block rounded-full" style="height:5px;width:${pct}%;background:${color}"></span></span>${d.sin_clasificar ? `<span class="block text-xs mt-1" style="color:#d97706">⚠ ${d.sin_clasificar} sin clasificar</span>` : ''}</div>`
+  }
+  function _intFiltrar(lista) {
+    const eje = document.getElementById('int-ejecutivo').value, pro = document.getElementById('int-proyecto').value
+    const soloSin = document.getElementById('int-sin-atender').checked, cerrados = document.getElementById('int-cerrados').checked
+    return lista.filter(f => (!eje || (f.ejecutivo_id || '__sin') === eje) && (!pro || (f.proyecto_id || '__sin') === pro) && (!soloSin || f.atencion.estado !== 'atendido') && (cerrados || !f.cerrado))
+  }
+  function cambiarPestanaInteresados(t) { _intPestana = t; dibujarInteresados() }
+  function dibujarInteresados() {
+    if (!_int) return
+    const lista = _intFiltrar(_int[_intPestana]), docs = _intFiltrar(_int.documentos).length, sol = _intFiltrar(_int.solicitan).length
+    for (const [k, nombre, n] of [['documentos', 'Documentos enviados', docs], ['solicitan', 'Solicitan ejecutivo', sol]]) {
+      const b = document.getElementById('int-pest-' + k), activa = _intPestana === k
+      b.textContent = `${nombre} (${n})`; b.setAttribute('aria-selected', String(activa))
+      b.className = 'text-sm px-4 py-2 rounded-lg font-medium transition ' + (activa ? 'bg-violet-600 text-white' : 'glass sidebar-text hover:text-violet-400')
+    }
+    const cuenta = e => lista.filter(f => f.atencion.estado === e).length
+    document.getElementById('int-resumen').innerHTML = `<span style="color:#dc2626">● ${cuenta('rojo')} con +48 h sin atender</span> · <span style="color:#d97706">● ${cuenta('amarillo')} con +24 h</span> · <span style="color:#059669">● ${cuenta('atendido')} atendidos</span>`
+    const solicitan = _intPestana === 'solicitan'
+    const filas = lista.map(f => `<tr class="trow border-b align-top"><td class="px-4 py-3 val-text"><b>${esc(f.cliente)}</b><span class="block text-xs sidebar-text">${esc(_INT_ESTADOS[f.estado_gestion] || f.estado_gestion || 'Sin estado')}${f.temperatura != null ? ' · temp. ' + esc(f.temperatura) : ''}${f.cerrado ? ' · cerrado' : ''}</span></td>
+        <td class="px-4 py-3 val-text">${esc(f.proyecto)}</td><td class="px-4 py-3 val-text">${esc(f.ejecutivo)}</td>
+        <td class="px-4 py-3 whitespace-nowrap val-text">${solicitan ? `${f.pidio_en_aproximada ? '≈ ' : ''}${esc(_intFecha(f.pidio_en))}<span class="block text-xs sidebar-text">${esc(_intHace(f.pidio_en))}${f.pidio_en_aproximada ? ' · fecha aproximada' : ''}</span>` : `${esc(_intFecha(f.ultimo_documento))}<span class="block text-xs sidebar-text">${esc(_intHace(f.ultimo_documento))}</span>`}</td>
+        <td class="px-4 py-3">${_intDocs(f.documentos)}</td><td class="px-4 py-3">${_intAtencion(f.atencion)}</td></tr>`).join('')
+    document.getElementById('int-tabla').innerHTML = lista.length
+      ? `<table class="w-full text-sm"><thead><tr class="thead-row text-xs uppercase tracking-wider border-b"><th class="text-left px-4 py-3">Cliente</th><th class="text-left px-4 py-3">Proyecto</th><th class="text-left px-4 py-3">Ejecutivo</th><th class="text-left px-4 py-3">${solicitan ? 'Pidió ejecutivo' : 'Último documento'}</th><th class="text-left px-4 py-3">Documentos</th><th class="text-left px-4 py-3">Atención</th></tr></thead><tbody>${filas}</tbody></table>`
+      : `<p class="empty-text text-center py-10 text-sm">${solicitan ? 'Nadie ha pedido ejecutivo con estos filtros.' : 'No hay clientes con documentos con estos filtros.'}</p>`
+  }
+  async function cargarInteresados() {
+    const estado = document.getElementById('int-estado')
+    try {
+      const res = await fetch('/api/clientes-interesados', { headers: authHeaders() })
+      if (!res.ok) throw new Error(await res.text())
+      _int = await res.json()
+      const llenar = (id, lista, todos) => { const sel = document.getElementById(id), actual = sel.value; sel.innerHTML = `<option value="">${todos}</option>` + lista.map(x => `<option value="${esc(x.id || '__sin')}">${esc(x.nombre)}</option>`).join(''); sel.value = [...sel.options].some(o => o.value === actual) ? actual : '' }
+      llenar('int-ejecutivo', _int.ejecutivos, 'Todos los ejecutivos'); llenar('int-proyecto', _int.proyectos, 'Todos los proyectos')
+      estado.classList.add('hidden'); document.getElementById('int-contenido').classList.remove('hidden')
+      dibujarInteresados()
+    } catch (e) { estado.textContent = 'No se pudo cargar: ' + (e.message || 'error'); estado.classList.remove('hidden') }
   }
 
   // ── Comisiones de vendedores (owner y administradores; el servidor también lo exige) ──
