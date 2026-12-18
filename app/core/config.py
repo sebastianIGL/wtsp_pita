@@ -114,6 +114,9 @@ class Settings(BaseSettings):
     # ID del contenedor de Google Tag Manager (GTM-XXXXXXX) para la medición del sitio PÚBLICO. Sin él (o con un valor que no tenga ese
     # formato) no se carga nada de Google ni se muestra el aviso de cookies. Con él, Tag Manager solo se carga si la persona lo acepta.
     gtm_id: Optional[str] = Field(None, validation_alias=_alias("GTM_ID"))
+    # Píxel de Meta (publicidad): su ID es público (viaja en el código de la página). Sin la variable no cambia NADA en el sitio (ni aviso nuevo ni píxel): se enciende poniendo META_PIXEL_ID
+    # en Railway (el de QueSubsidio es 1102415332870430), y solo se carga si la persona acepta «Publicidad» en el aviso de cookies.
+    meta_pixel_id: Optional[str] = Field(None, validation_alias=_alias("META_PIXEL_ID"))
     google_maps_embed_key: str = Field("", validation_alias=_alias("GOOGLE_MAPS_EMBED_KEY"))      # opcional: con ella el mapa de las fichas es el de Google (Maps Embed API); sin ella, OpenStreetMap
     bot_reply_delay: int = Field(30, validation_alias=_alias("BOT_REPLY_DELAY"))
     # Horas (hora de Chile) entre las que el bot RESPONDE mensajes de texto. 0–24 = siempre (24/7).
@@ -176,6 +179,13 @@ class Settings(BaseSettings):
         # Solo se acepta un ID con el formato de Google; cualquier otra cosa se descarta (nunca error, y nunca llega a una página).
         texto = str(v or "").strip().upper()
         return texto if re.fullmatch(r"GTM-[A-Z0-9]{4,12}", texto) else None
+
+    @field_validator("meta_pixel_id", mode="before")
+    @classmethod
+    def _meta_pixel_id_valido(cls, v):
+        # Solo dígitos (los ID de píxel son numéricos); cualquier otra cosa se descarta: nunca error, y nunca llega a una página.
+        texto = str(v or "").strip()
+        return texto if re.fullmatch(r"[0-9]{8,20}", texto) else None
 
     @field_validator("horario_bot_inicio", mode="before")
     @classmethod
@@ -343,6 +353,8 @@ def registrar_configuracion(logger) -> None:
                      "la firma, así que NO se rechaza nada hasta que se defina WA_APP_SECRET")
     logger.info("Horario en que el bot responde mensajes de texto: %s", describir_horario_bot())
     logger.info("Avisos a ejecutivos: %s", describir_avisos())
+    if os.environ.get("META_PIXEL_ID") and not get_settings().meta_pixel_id:
+        logger.warning("Configuración: META_PIXEL_ID no es un número válido: se ignora (no se carga el píxel de Meta)")
     if os.environ.get("GTM_ID") and not get_settings().gtm_id:
         logger.warning("Configuración: GTM_ID no tiene el formato GTM-XXXXXXX: se ignora (no se carga Tag Manager ni se muestra el aviso de cookies)")
     logger.info("Medición del sitio público: %s", describir_medicion())
@@ -376,9 +388,10 @@ def describir_avisos() -> str:
 
 
 def describir_medicion() -> str:
-    if get_settings().gtm_id:
-        return "Google Tag Manager configurado (GTM_ID); solo se carga si la persona acepta las cookies"
-    return "sin Tag Manager (GTM_ID no configurado): no se carga nada de Google ni se pide consentimiento"
+    partes = []
+    partes.append("Google Tag Manager configurado (GTM_ID); solo se carga si la persona acepta «Medición»" if get_settings().gtm_id else "sin Tag Manager (GTM_ID no configurado): no se carga nada de Google")
+    partes.append("píxel de Meta configurado (META_PIXEL_ID); solo se carga si la persona acepta «Publicidad»" if get_settings().meta_pixel_id else "sin píxel de Meta (META_PIXEL_ID vacío o inválido): no se carga nada de Meta")
+    return "; ".join(partes) + ("" if (get_settings().gtm_id or get_settings().meta_pixel_id) else " (no se pide consentimiento)")
 
 
 def describir_firma_webhook() -> str:

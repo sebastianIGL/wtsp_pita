@@ -1,4 +1,4 @@
-<!-- Aviso de cookies y Google Tag Manager con consentimiento. Solo se incluye si hay GTM_ID. Nada de Google se carga hasta que la persona acepta. -->
+{#- Aviso de cookies, Google Tag Manager y píxel de Meta con consentimiento. Solo se incluye si hay GTM_ID o META_PIXEL_ID. Nada de Google ni de Meta se carga hasta que la persona acepta (Google: «Medición»; Meta: «Publicidad»). -#}
 <style>
   #qsc-banner { position: fixed; left: 1rem; right: 1rem; bottom: 1rem; z-index: 120; max-width: 760px; margin: 0 auto; display: none;
                 background: #fff; border: 1px solid var(--border-strong); border-radius: 1rem; box-shadow: var(--shadow-lg); padding: 1.1rem 1.25rem; }
@@ -29,7 +29,7 @@
 
 <div id="qsc-banner" role="region" aria-label="Preferencias de cookies">
   <p class="qsc-titulo">Tu privacidad</p>
-  <p class="qsc-texto">Las cookies necesarias para que el sitio funcione ya están activas. Las de <strong>medición</strong> solo se instalan si tú lo permites, y puedes cambiar tu elección cuando quieras. <a href="/cookies">Más información</a></p>
+  <p class="qsc-texto">Las cookies necesarias para que el sitio funcione ya están activas. Las de <strong>medición</strong>{% if meta_pixel_id %} y <strong>publicidad</strong>{% endif %} solo se instalan si tú lo permites, y puedes cambiar tu elección cuando quieras. <a href="/cookies">Más información</a></p>
   <div class="qsc-botones">
     <button type="button" class="btn btn-primary" data-qsc="todas">Aceptar todas</button>
     <button type="button" class="btn btn-outline" data-qsc="necesarias">Solo necesarias</button>
@@ -49,6 +49,10 @@
       <div><strong>Medición</strong><small>Nos dicen qué páginas se visitan, desde dónde llegan las personas y qué acciones hacen (por ejemplo, qué botón pulsan), sin datos personales, para mejorar el sitio (Google Analytics).</small></div>
       <label class="qsc-sw"><input type="checkbox" id="qsc-medicion" aria-label="Medición"><span></span></label>
     </div>
+    {% if meta_pixel_id %}<div class="qsc-cat">
+      <div><strong>Publicidad</strong><small>Permite que Meta (Facebook e Instagram) sepa que visitaste esta página, para medir si nuestros anuncios funcionan y mostrártelos a ti o a personas parecidas. Solo comparte qué página viste y datos técnicos de tu navegador: nunca lo que escribes en los formularios ni tus datos personales.</small></div>
+      <label class="qsc-sw"><input type="checkbox" id="qsc-publicidad" aria-label="Publicidad"><span></span></label>
+    </div>{% endif %}
     <div class="qsc-botones">
       <button type="button" class="btn btn-primary" data-qsc="guardar">Guardar mi elección</button>
       <button type="button" class="btn btn-outline" data-qsc="todas">Aceptar todas</button>
@@ -60,10 +64,12 @@
 <script>
 (function () {
   var GTM_ID = {{ gtm_id | tojson }}
-  var CLAVE = 'qs_cookies', VERSION = 2, VIGENCIA_MS = 365 * 24 * 60 * 60 * 1000
+{% if meta_pixel_id %}  var META_ID = {{ meta_pixel_id | tojson }}
+{% endif %}{#- Con el píxel de Meta (META_PIXEL_ID) hay una categoría más («Publicidad»): la versión sube a 3 y se vuelve a preguntar una vez a quien ya había elegido. Sin él, todo queda como siempre (versión 2). -#}
+  var CLAVE = 'qs_cookies', VERSION = {{ 3 if meta_pixel_id else 2 }}, VIGENCIA_MS = 365 * 24 * 60 * 60 * 1000
   var banner = document.getElementById('qsc-banner'), modal = document.getElementById('qsc-modal')
-  var chkMedicion = document.getElementById('qsc-medicion')
-  var actual = null, gtmCargado = false, focoPrevio = null, vistaEnviada = false
+  var chkMedicion = document.getElementById('qsc-medicion'){% if meta_pixel_id %}, chkPublicidad = document.getElementById('qsc-publicidad'){% endif %}
+  var actual = null, gtmCargado = false, focoPrevio = null, vistaEnviada = false{% if meta_pixel_id %}, metaCargado = false{% endif %}
 
   // Consent Mode: todo lo que no es necesario parte DENEGADO. Esta llamada va antes de cualquier otra de Google.
   window.dataLayer = window.dataLayer || []
@@ -75,17 +81,19 @@
     try {
       var v = JSON.parse(localStorage.getItem(CLAVE))
       var edad = Date.now() - new Date(v.fecha).getTime()
-      if (v && v.v === VERSION && typeof v.medicion === 'boolean' && edad >= 0 && edad < VIGENCIA_MS) return v
+      if (v && v.v === VERSION && typeof v.medicion === 'boolean' {% if meta_pixel_id %}&& typeof v.publicidad === 'boolean' {% endif %}&& edad >= 0 && edad < VIGENCIA_MS) return v
     } catch (e) {}
     return null
   }
-  function guardar(medicion) {
+  function guardar(medicion, publicidad) {
     var v = { v: VERSION, medicion: !!medicion, fecha: new Date().toISOString() }
+{% if meta_pixel_id %}    v.publicidad = !!publicidad
+{% endif %}
     try { localStorage.setItem(CLAVE, JSON.stringify(v)) } catch (e) {}
     return v
   }
   function cargarGTM() {
-    if (gtmCargado) return
+    if (gtmCargado || !GTM_ID) return
     gtmCargado = true
     window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' })
     var s = document.createElement('script')
@@ -93,14 +101,32 @@
     s.src = 'https://www.googletagmanager.com/gtm.js?id=' + encodeURIComponent(GTM_ID)
     document.head.appendChild(s)
   }
-  // Una cookie solo del host (quesubsidio.cl) y otra con Domain=.quesubsidio.cl son cookies DISTINTAS: Google crea las segundas, y para borrarlas
+{% if meta_pixel_id %}  // Píxel de Meta: su código base oficial, cargado SOLO si la persona aceptó «Publicidad», y una sola vez por página (un PageView por página vista: no se repite aunque la elección se guarde otra vez).
+  // «autoConfig» apagado: el píxel NO detecta solo clics de botones, metadatos de la página ni campos de formularios (la evaluación pide RUT, renta, RSH, ahorro, deudas…): solo envía PageView.
+  function cargarMeta() {
+    if (metaCargado) { if (window.fbq) window.fbq('consent', 'grant'); return }
+    metaCargado = true
+    !function (f, b, e, v, n, t, s) {
+      if (f.fbq) return; n = f.fbq = function () { n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments) }
+      if (!f._fbq) f._fbq = n; n.push = n; n.loaded = !0; n.version = '2.0'; n.queue = []; t = b.createElement(e); t.async = !0
+      t.src = v; s = b.getElementsByTagName(e)[0]; s.parentNode.insertBefore(t, s)
+    }(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js')
+    window.fbq('set', 'autoConfig', false, META_ID)
+    window.fbq('init', META_ID)
+    window.fbq('track', 'PageView')
+  }
+  function retirarMeta() {          // retiró «Publicidad»: el píxel (si ya se había cargado en esta página) deja de enviar y se borran sus cookies
+    if (metaCargado && window.fbq) window.fbq('consent', 'revoke')
+    borrarCookies(/^(_fbp|_fbc)/)
+  }
+{% endif %}  // Una cookie solo del host (quesubsidio.cl) y otra con Domain=.quesubsidio.cl son cookies DISTINTAS: Google crea las segundas, y para borrarlas
   // hay que repetir el Domain. Se prueban las tres formas (sin Domain, con el host y con el dominio padre) en el apex (quesubsidio.cl) y en www.
-  function borrarCookiesDeMedicion() {
+  function borrarCookies(patron) {
     var partes = location.hostname.split('.'), dominios = ['', location.hostname, '.' + location.hostname]
     for (var i = 1; i < partes.length - 1; i++) dominios.push('.' + partes.slice(i).join('.'))
     document.cookie.split(';').forEach(function (c) {
       var nombre = c.split('=')[0].trim()
-      if (!/^(_ga|_gid|_gat|_gcl_|_gac_|_fbp|_fbc)/.test(nombre)) return
+      if (!patron.test(nombre)) return
       dominios.forEach(function (d) { document.cookie = nombre + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/' + (d ? '; domain=' + d : '') })
     })
   }
@@ -131,13 +157,15 @@
   })
   function aplicar(v) {
     actual = v
-    gtag('consent', 'update', { analytics_storage: v.medicion ? 'granted' : 'denied' })      // publicidad no se ofrece: ad_* queda denegado
+    gtag('consent', 'update', { analytics_storage: v.medicion ? 'granted' : 'denied' })      // la publicidad de Google no se usa: ad_* queda denegado (lo de Meta va aparte, con su propio píxel)
     window.dataLayer.push({ event: 'qs_cookies_actualizadas', medicion: v.medicion })
-    if (v.medicion) cargarGTM(); else borrarCookiesDeMedicion()
+    if (v.medicion) cargarGTM(); else borrarCookies(/^(_ga|_gid|_gat|_gcl_|_gac_{% if not meta_pixel_id %}|_fbp|_fbc{% endif %})/)
+{% if meta_pixel_id %}    if (v.publicidad) cargarMeta(); else retirarMeta()
+{% endif %}
     if (v.medicion && !vistaEnviada) { vistaEnviada = true; contenidoVisto() }
   }
-  function elegir(medicion) {
-    aplicar(guardar(medicion))
+  function elegir(medicion, publicidad) {
+    aplicar(guardar(medicion, publicidad))
     banner.classList.remove('qsc-on')
     cerrar()
   }
@@ -146,6 +174,8 @@
   function abrir() {
     focoPrevio = document.activeElement
     chkMedicion.checked = !!(actual && actual.medicion)
+{% if meta_pixel_id %}    chkPublicidad.checked = !!(actual && actual.publicidad)
+{% endif %}
     modal.classList.add('qsc-on')
     var primero = foco()[0]; if (primero) primero.focus()
   }
@@ -159,9 +189,9 @@
     var b = e.target.closest && e.target.closest('[data-qsc]')
     if (!b || !(banner.contains(b) || modal.contains(b))) return
     var accion = b.getAttribute('data-qsc')
-    if (accion === 'todas') elegir(true)
-    else if (accion === 'necesarias') elegir(false)
-    else if (accion === 'guardar') elegir(chkMedicion.checked)
+    if (accion === 'todas') elegir(true, true)
+    else if (accion === 'necesarias') elegir(false, false)
+    else if (accion === 'guardar') elegir(chkMedicion.checked{% if meta_pixel_id %}, chkPublicidad.checked{% endif %})
     else if (accion === 'configurar') abrir()
   })
   document.addEventListener('keydown', function (e) {
@@ -174,7 +204,7 @@
   })
   modal.addEventListener('click', function (e) { if (e.target === modal) cerrar() })
 
-  window.QSCookies = { abrir: abrir, estado: function () { return actual ? { medicion: actual.medicion } : null } }
+  window.QSCookies = { abrir: abrir, estado: function () { return actual ? { medicion: actual.medicion{% if meta_pixel_id %}, publicidad: actual.publicidad{% endif %} } : null } }
   window.QSMedir = medir          // las páginas lo llaman con window.QSMedir && …: sin Tag Manager no existe y no pasa nada
 
   var guardado = leer()
