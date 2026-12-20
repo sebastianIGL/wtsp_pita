@@ -7,12 +7,15 @@ import asyncio
 import re
 import logging
 import httpx
+import uuid
+
 from app.clients.supabase import _supabase_request
 from app.clients.supabase_auth import _get_usuario_actual
 from app.core.autorizacion import exigir_cliente, exigir_prospecto, exigir_proyecto
 from app.core.errors import respuesta_error
 from app.core.permisos import _solo_admin
 from app.core.utilidades import _normalize_phone
+from app.services import audios
 from app.services import clientes_datos as cd
 from app.services.clientes_vistas import enriquecer_clientes, leer_en_paginas
 from app.services.documentos import _CAMPOS_CALIFICACION
@@ -560,6 +563,29 @@ def _es_cliente_inexistente(e: "httpx.HTTPStatusError") -> bool:
         return (e.response.json() or {}).get("code") == "23503"
     except Exception:
         return False
+
+
+@router.get("/api/mensajes/{mensaje_id}/audio")
+async def api_audio_de_mensaje(mensaje_id: str, request: Request):
+    """El audio que mandó el cliente en ese mensaje, para quien puede ver su conversación."""
+    perfil = await _get_usuario_actual(request)
+    if not perfil:
+        return Response(content="Unauthorized", status_code=401)
+    try:
+        uuid.UUID(mensaje_id)
+    except ValueError:
+        return Response(content="Audio no encontrado", status_code=404)
+    filas = await _supabase_request("GET", "/Mensaje", params={"id": f"eq.{mensaje_id}", "select": "prospecto_id,wa_id_mensaje", "limit": "1"}) or []
+    if not filas or not filas[0].get("prospecto_id") or not filas[0].get("wa_id_mensaje"):
+        return Response(content="Audio no encontrado", status_code=404)
+    denegado = await exigir_prospecto(perfil, filas[0]["prospecto_id"])
+    if denegado:
+        return denegado
+    try:
+        contenido = await audios.leer_audio(filas[0]["prospecto_id"], filas[0]["wa_id_mensaje"])
+    except Exception:
+        return Response(content="Este audio no quedó guardado", status_code=404)
+    return Response(content=contenido, media_type=audios.tipo_de_audio(contenido), headers={"Cache-Control": "private, no-store"})
 
 
 @router.get("/api/prospectos/{prospecto_id}/conversacion")

@@ -20,6 +20,7 @@ from app.clients.supabase import _supabase_request
 from app.clients.whatsapp import send_whatsapp_template
 from app.core.config import get_settings
 from app.core.utilidades import _normalize_phone
+from app.services.audios import guardar_audio
 from app.services.avisos import _notificar_ejecutivo_wa
 from app.services.horarios import _dentro_horario_avisos
 from app.services.mensajes import insertar_mensaje
@@ -187,12 +188,13 @@ async def asegurar_ficha(prospecto: Dict[str, Any], telefono: str, nombre_perfil
 
 
 async def atender_audio(msg: Dict[str, Any], prospecto: Optional[Dict[str, Any]]) -> None:
-    """El cliente mandó un audio: queda anotado en la conversación y se avisa al ejecutivo (una vez cada 24 h, aunque mande varios). Al cliente no se le responde."""
+    """El cliente mandó un audio: queda anotado y guardado en la conversación, y se avisa al ejecutivo (una vez cada 24 h, aunque mande varios). Al cliente no se le responde."""
     if not prospecto or not prospecto.get("id"):
         return
     cliente_id = prospecto.get("cliente_id")
     if not await insertar_mensaje(prospecto_id=prospecto["id"], direccion="entrante", text=MENSAJE_AUDIO, wa_message_id=msg.get("id"), cliente_id=cliente_id):
         return                                                                    # Meta lo repitió
+    await guardar_audio(msg, prospecto["id"])
     ahora = datetime.now(timezone.utc)
     cambios: Dict[str, Any] = {"ultimo_entrante_en": ahora.isoformat()}           # cuenta como que escribió (ventana de 24 h de WhatsApp)
     blob = prospecto.get("datos") if isinstance(prospecto.get("datos"), dict) else {}

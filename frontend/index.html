@@ -5008,9 +5008,9 @@ function renderContexto(data) {
   }
 
   const pasoEstado = [
-    data.paso   ? `<span class="px-2.5 py-1 rounded-full text-xs font-medium bg-slate-700 text-slate-300">${data.paso}</span>` : '',
-    data.estado ? `<span class="px-2.5 py-1 rounded-full text-xs font-medium bg-blue-900/60 text-blue-300">${data.estado}</span>` : '',
-    data.fecha_tentativa_recontacto ? `<span class="px-2.5 py-1 rounded-full text-xs bg-amber-900/50 text-amber-300">Recontacto: ${data.fecha_tentativa_recontacto}</span>` : '',
+    data.paso   ? `<span class="px-2.5 py-1 rounded-full text-xs font-medium bg-slate-700 text-slate-300">${esc(data.paso)}</span>` : '',
+    data.estado ? `<span class="px-2.5 py-1 rounded-full text-xs font-medium bg-blue-900/60 text-blue-300">${esc(data.estado)}</span>` : '',
+    data.fecha_tentativa_recontacto ? `<span class="px-2.5 py-1 rounded-full text-xs bg-amber-900/50 text-amber-300">Recontacto: ${esc(data.fecha_tentativa_recontacto)}</span>` : '',
   ].filter(Boolean).join(' ')
 
   const BOOL_LABELS = {
@@ -5043,19 +5043,19 @@ function renderContexto(data) {
       const v = data[k]
       const chip = v === true ? '<span class="text-emerald-400 text-xs">Sí</span>'
                  : v === false ? '<span class="text-red-400 text-xs">No</span>'
-                 : `<span class="text-slate-300 text-xs">${v}</span>`
+                 : `<span class="text-slate-300 text-xs">${esc(v)}</span>`
       return `<div class="flex items-start justify-between gap-2 py-1.5 border-b border-slate-700/50">
         <span class="text-xs sidebar-text">${label}</span>${chip}</div>`
     }).join('')
 
   // Datos adicionales del blob (campos no estructurados)
   const blob = data.datos || {}
-  const SKIP_BLOB = new Set(['paso','estado','tiene_prospecto',...Object.keys(BOOL_LABELS),...Object.keys(EXTRA_LABELS)])
+  const SKIP_BLOB = new Set(['paso','estado','tiene_prospecto',...Object.keys(BOOL_LABELS),...Object.keys(EXTRA_LABELS),'interes_en','aviso_interes_en','aviso_contacto_en','aviso_audio_en','aviso_silencio_en','aviso_sin_respuesta_en'])          // las marcas internas de avisos no son datos del cliente
   const blobEntries = Object.entries(blob).filter(([k,v]) => !SKIP_BLOB.has(k) && v !== null && v !== '')
   const blobHtml = blobEntries.length ? blobEntries.map(([k,v]) =>
     `<div class="flex items-start justify-between gap-2 py-1.5 border-b border-slate-700/50">
-      <span class="text-xs sidebar-text capitalize">${k.replace(/_/g,' ')}</span>
-      <span class="text-xs text-slate-300 text-right max-w-[60%]">${v === true ? 'Sí' : v === false ? 'No' : v}</span>
+      <span class="text-xs sidebar-text capitalize">${esc(k.replace(/_/g,' '))}</span>
+      <span class="text-xs text-slate-300 text-right max-w-[60%]">${v === true ? 'Sí' : v === false ? 'No' : esc(typeof v === 'object' ? JSON.stringify(v) : v)}</span>
     </div>`
   ).join('') : ''
 
@@ -5092,7 +5092,8 @@ function renderConversacion({ mensajes, paso, estado }) {
   body.innerHTML = mensajes.map(m => {
     const esBot    = m.direccion === 'saliente'
     const hora     = m.creado_en ? new Date(m.creado_en).toLocaleString('es-CL', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) : ''
-    const texto    = (m.texto || '').replace(/\n/g, '<br>')
+    const texto    = esc(m.texto || '').replace(/\n/g, '<br>')          // lo escribe el cliente: nunca se interpreta como página
+    const audio    = !esBot && /^\[AUDIO\]/.test(m.texto || '') && m.id ? `<button type="button" data-audio="${esc(m.id)}" onclick="escucharAudio(this)" class="block mt-2 text-xs font-semibold underline">▶ Escuchar audio</button>` : ''
     const alineado = esBot ? 'items-end' : 'items-start'
     const burbuja  = esBot
       ? 'bg-emerald-800 text-emerald-50 rounded-2xl rounded-br-sm'
@@ -5101,12 +5102,32 @@ function renderConversacion({ mensajes, paso, estado }) {
 
     return `<div class="flex flex-col ${alineado} gap-0.5">
       <span class="text-xs sidebar-text px-1">${autor} · ${hora}</span>
-      <div class="max-w-xs px-4 py-2.5 text-sm ${burbuja}">${texto}</div>
+      <div class="max-w-xs px-4 py-2.5 text-sm ${burbuja}">${texto}${audio}</div>
     </div>`
   }).join('')
 
   // Scroll al final
   setTimeout(() => { body.scrollTop = body.scrollHeight }, 50)
+}
+
+// El audio se pide con la sesión (un <audio src> no puede mandarla) y recién entonces se arma el reproductor
+async function escucharAudio(boton) {
+  boton.disabled = true
+  boton.textContent = 'Cargando…'
+  try {
+    const r = await fetch(`${CONFIG.RAILWAY_URL}/api/mensajes/${encodeURIComponent(boton.dataset.audio)}/audio`, { headers: _token ? { Authorization: `Bearer ${_token}` } : {} })
+    if (!r.ok) throw new Error(String(r.status))
+    const audio = document.createElement('audio')
+    audio.controls = true
+    audio.src = URL.createObjectURL(await r.blob())
+    audio.className = 'mt-2'
+    audio.style.maxWidth = '100%'
+    boton.replaceWith(audio)
+    audio.play()?.catch(() => {})
+  } catch (e) {
+    boton.disabled = false
+    boton.textContent = 'No se pudo cargar el audio'
+  }
 }
 
 // ─── TIPOLOGÍAS ───────────────────────────────────────
