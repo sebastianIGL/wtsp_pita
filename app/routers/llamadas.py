@@ -1,6 +1,6 @@
 """Registro de llamadas a un cliente (botón «Registré una llamada»): quién llamó, cómo resultó y una nota corta.
 
-Una llamada cuenta como contacto: un cliente «Sin contactar» pasa a «Primer llamado», y la temperatura se recalcula al instante (una llamada contestada la sube; varias sin respuesta la bajan).
+Una llamada cuenta como contacto: un cliente «Nuevo» pasa a «Contactado», y la temperatura se recalcula al instante (una llamada contestada la sube; varias sin respuesta la bajan).
 El autor y el cliente salen de la sesión y de la ruta, nunca del cuerpo. Quien no puede usar a ese cliente recibe 404, igual que con las notas.
 """
 import logging
@@ -75,12 +75,12 @@ async def api_registrar_llamada(cliente_id: int, request: Request):
     except Exception as e:
         return respuesta_error(e, contexto="api_registrar_llamada")
     logger.info("Llamada registrada | cliente=%s | usuario=%s | resultado=%s", cliente_id, perfil.get("id"), resultado)      # nunca la nota
-    # La llamada cuenta como contacto: «Sin contactar» → «Primer llamado». Lo demás no se toca.
+    # La llamada cuenta como contacto: «Nuevo» → «Contactado». Lo demás no se toca.
     try:
         c = await _supabase_request("GET", "/Cliente", params={"id": f"eq.{cliente_id}", "select": "id,estado_gestion", "limit": "1"}) or []
         if c and (c[0].get("estado_gestion") or "sin_contactar") == "sin_contactar":
-            await _supabase_request("PATCH", "/Cliente", params={"id": f"eq.{cliente_id}"}, json={"estado_gestion": "primer_llamado"})
+            await _supabase_request("PATCH", "/Cliente", params={"id": f"eq.{cliente_id}"}, json={"estado_gestion": "primer_wtsp"})
     except Exception as e:
-        logger.warning("Llamada: no se pudo pasar el cliente %s a «Primer llamado»: %s", cliente_id, e)
+        logger.warning("Llamada: no se pudo pasar el cliente %s a «Contactado»: %s", cliente_id, e)
     nuevo = await temp.recalcular_cliente(cliente_id)
     return {"llamada": _publica(filas[0] if filas else {}), "temperatura": (nuevo or {}).get("temperatura"), "motivo": (nuevo or {}).get("motivo")}

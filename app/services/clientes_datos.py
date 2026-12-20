@@ -17,17 +17,20 @@ FUENTES = ("meta_ads", "chatbot", "formulario_web", "referido", "excel", "manual
 MEDIOS = ("whatsapp", "chatbot", "correo", "llamada", "presencial")
 NOTA_MAX = 300
 # Quien ya está más adelante en el proceso no vuelve atrás por enviar de nuevo su evaluación.
-ESTADOS_QUE_NO_RETROCEDEN = ("aprobado", "cotizacion_enviada", "compra")
+ESTADOS_QUE_NO_RETROCEDEN = ("aprobado", "compra")                        # «Cotización enviada» va ANTES de «En evaluación» (orden del dueño, 2026-12-20): al evaluar, avanza
 # «Estado de gestión» de quien aún no fue contactado: nada o «Sin contactar». Al enviarle el primer WhatsApp pasa solo a «Primer WA»; los demás estados los cambia la persona y no se tocan.
 ESTADOS_SIN_CONTACTO = (None, "", "sin_contactar")
-# Los únicos «Estado de gestión» que se aceptan al guardar (los mismos de ``_EG_MAP`` de ``frontend/index.html``; una prueba los compara). «Sin estado» se guarda como vacío (``None``).
-ESTADOS_GESTION = ("sin_contactar", "primer_llamado", "primer_wtsp", "interesado", "sin_rsh", "creando_rsh", "enviando_docs", "por_evaluar", "en_evaluacion", "aprobado",
-                   "cotizacion_enviada", "compra", "no_interesado", "no_califica", "cierre_perdido", "descartado")
+# Los únicos «Estado de gestión» que se guardan (los mismos de ``_EG_MAP`` de ``frontend/index.html``, en el mismo orden; una prueba los compara). «Sin estado» se guarda como vacío (``None``).
+# Orden pedido por el dueño (2026-12-20). Lo que se ve: sin_contactar = «Nuevo», primer_wtsp = «Contactado», compra = «Cierre ganado».
+ESTADOS_GESTION = ("sin_contactar", "primer_wtsp", "interesado", "enviando_docs", "por_evaluar", "cotizacion_enviada", "contactar_futuro", "en_evaluacion", "aprobado", "compra",
+                   "cierre_perdido", "no_interesado", "no_califica", "descartado")
+# Estados que ya no se ofrecen: si llegan (o quedan en clientes antiguos) valen por el que los reemplaza.
+ESTADOS_ANTIGUOS = {"primer_llamado": "primer_wtsp", "sin_rsh": "interesado", "creando_rsh": "interesado"}
 ESTADOS_CERRADOS = ("no_interesado", "no_califica", "cierre_perdido", "descartado")        # los que salen de las listas normales
 # En proceso avanzado (o ya compraron): NO cambian de ejecutivo por las vías masivas (carga de Excel, «Repartir…» y «asignar» de varios en la Tabla), por mucho tiempo que lleven sin cambios.
 # «Asignar ejecutivo» de a un cliente sigue libre, para que administración resuelva casos puntuales. Lista decidida por el dueño (2026-12-05).
 ESTADOS_NO_REASIGNABLES = {"enviando_docs": "Enviando docs", "por_evaluar": "Enviar a evaluar", "en_evaluacion": "En evaluación", "aprobado": "Aprobado",
-                           "cotizacion_enviada": "Cotización enviada", "compra": "Compra"}
+                           "cotizacion_enviada": "Cotización enviada", "compra": "Cierre ganado"}
 
 
 # Estados que la CONVERSACIÓN de WhatsApp pone sola (solo avanzan, nunca retroceden ni pisan lo que ya decidió una persona o un paso posterior). «Cierre perdido» NUNCA se pone solo.
@@ -71,7 +74,9 @@ def medio(valor: Any) -> Optional[str]:
 
 
 def estado_gestion(valor: Any) -> Optional[str]:
-    """El estado de gestión, ``None`` si viene vacío («Sin estado»). Si no es de la lista, ``DatoInvalido``."""
+    """El estado de gestión, ``None`` si viene vacío («Sin estado»). Si no es de la lista, ``DatoInvalido``. Uno antiguo se guarda como el que lo reemplazó."""
+    if isinstance(valor, str):
+        valor = ESTADOS_ANTIGUOS.get(valor.strip(), valor)
     return _de_lista(valor, ESTADOS_GESTION, "Estado de gestión no válido")
 
 
@@ -145,19 +150,20 @@ async def marcar_en_evaluacion(cliente_id: int) -> Optional[str]:
 
 
 async def marcar_cotizacion_enviada(cliente_id: int) -> Optional[str]:
-    """Pasa al cliente a «Cotización enviada» y anota la gestión de hoy después de enviarle una cotización (a cualquier cliente, esté donde esté en el proceso, salvo quien ya
-    compró: sigue en «Compra» y solo se anota la gestión).
+    """Pasa al cliente a «Cotización enviada» y anota la gestión de hoy después de enviarle una cotización. Solo avanza: quien ya está «En evaluación», «Aprobado» o en
+    «Cierre ganado» (van después en el orden) se queda como está y solo se anota la gestión.
 
-    Devuelve el estado en que queda (``"cotizacion_enviada"`` o ``"compra"``) o ``None`` si no se pudo cambiar. Nunca lanza: la cotización ya salió y eso no se deshace; un fallo aquí solo se anota en el registro."""
+    Devuelve el estado en que queda (``"cotizacion_enviada"``, ``"en_evaluacion"``, ``"aprobado"`` o ``"compra"``) o ``None`` si no se pudo cambiar. Nunca lanza: la cotización ya salió y eso no se deshace; un fallo aquí solo se anota en el registro."""
     from datetime import datetime, timezone
     try:
         filas = await _supabase_request("GET", "/Cliente", params={"id": f"eq.{cliente_id}", "select": "estado_gestion", "limit": "1"}) or []
-        compro = bool(filas) and filas[0].get("estado_gestion") == "compra"
-        cambios = {} if compro else {"estado_gestion": "cotizacion_enviada"}
+        actual = filas[0].get("estado_gestion") if filas else None
+        mas_adelante = actual in ("en_evaluacion", "aprobado", "compra")
+        cambios = {} if mas_adelante else {"estado_gestion": "cotizacion_enviada"}
         await _supabase_request("PATCH", "/Cliente", params={"id": f"eq.{cliente_id}"},
                                 json={**cambios, "Fecha Ult. Gestión": datetime.now(timezone.utc).isoformat()},
                                 extra_headers={"Prefer": "return=minimal"})
-        return "compra" if compro else "cotizacion_enviada"
+        return actual if mas_adelante else "cotizacion_enviada"
     except Exception as e:
         logger.warning("Clientes | no se pudo pasar a «Cotización enviada» tras cotizar (%s)", type(e).__name__)
         return None

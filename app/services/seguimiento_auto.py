@@ -163,7 +163,7 @@ async def alertar_sin_atender(ahora: Optional[datetime] = None) -> int:
 
 async def _sin_respuesta(filas: List[Dict[str, Any]], limite: datetime) -> List[Dict[str, Any]]:
     """De esas filas, las abiertas, sin volver a cotizar y sin haber escrito en la última semana."""
-    candidatos = [c for c in filas if (c.get("estado_gestion") or "") not in SIN_TEMPERATURA and not ((_fecha(c.get("recotizo_en")) or limite) > limite)]
+    candidatos = [c for c in filas if (c.get("estado_gestion") or "") not in SIN_TEMPERATURA and c.get("estado_gestion") != "contactar_futuro" and not ((_fecha(c.get("recotizo_en")) or limite) > limite)]
     if not candidatos:
         return []
     ids = ",".join(str(c["id"]) for c in candidatos)

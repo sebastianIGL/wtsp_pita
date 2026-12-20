@@ -267,7 +267,7 @@ async def confirmar_venta(cliente_id: int, cuerpo: Any, quien: Optional[str]) ->
             await _supabase_request("DELETE", "/VentaConfirmada", params={"cliente_id": f"eq.{int(cliente_id)}"})
             return {"ok": True, "confirmada": False}
         if filas[0].get("estado_gestion") != "compra":
-            raise AppError("Ese cliente ya no está en «Compra»: actualiza la pantalla.", 409)
+            raise AppError("Ese cliente ya no está en «Cierre ganado»: actualiza la pantalla.", 409)
         crudo, precio = cuerpo.get("precio_uf"), None
         if crudo is not None and str(crudo).strip() != "":
             precio = _numero(crudo)

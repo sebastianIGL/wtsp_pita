@@ -536,7 +536,7 @@
   <div id="panel-comisiones" class="hidden">
     <div class="mb-5">
       <h2 class="text-xl font-semibold val-text">Comisiones de vendedores</h2>
-      <p class="sidebar-text text-sm mt-1"><b>Ganado</b> son los clientes en «Compra» que confirmas aquí. <b>Proyección</b> es lo que se ganaría si se concretan los que están en «Aprobado» y «En evaluación»: se muestra aparte y no se suma. La venta cuenta para quien tiene hoy al cliente. Si hay planilla de comisiones cargada, la comisión de cada venta sale de ella (ticket × % × % del broker) y el <b>bono se gana cada 3 ventas completas</b> de un mismo proyecto; cada vendedor tiene su <b>estimador en Excel</b>, que se recalcula con la UF y las ventas que escribas.</p>
+      <p class="sidebar-text text-sm mt-1"><b>Ganado</b> son los clientes en «Cierre ganado» que confirmas aquí. <b>Proyección</b> es lo que se ganaría si se concretan los que están en «Aprobado» y «En evaluación»: se muestra aparte y no se suma. La venta cuenta para quien tiene hoy al cliente. Si hay planilla de comisiones cargada, la comisión de cada venta sale de ella (ticket × % × % del broker) y el <b>bono se gana cada 3 ventas completas</b> de un mismo proyecto; cada vendedor tiene su <b>estimador en Excel</b>, que se recalcula con la UF y las ventas que escribas.</p>
     </div>
     <div id="cv-estado" class="sidebar-text text-sm" role="status">Cargando…</div>
     <div id="cv-contenido" class="hidden space-y-5">
@@ -550,7 +550,7 @@
           <h3 class="text-base font-semibold val-text">Ventas por confirmar <span id="cv-ventas-n" class="sidebar-text font-normal text-sm"></span></h3>
           <button type="button" id="cv-confirmar-todas" data-confirmar-todas class="hidden text-xs px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-medium transition">Confirmar todas</button>
         </div>
-        <p class="sidebar-text text-sm mt-1 mb-3">Los clientes que un ejecutivo marcó en «Compra». Solo las ventas que confirmas aquí cuentan como ganadas. Si la venta se cerró con un descuento, escribe el precio final en UF; si lo dejas vacío se usa el de lista.</p>
+        <p class="sidebar-text text-sm mt-1 mb-3">Los clientes que un ejecutivo marcó en «Cierre ganado». Solo las ventas que confirmas aquí cuentan como ganadas. Si la venta se cerró con un descuento, escribe el precio final en UF; si lo dejas vacío se usa el de lista.</p>
         <div id="cv-ventas"></div>
       </div>
       <div class="glass rounded-2xl overflow-x-auto" id="cv-tabla"></div>
@@ -578,7 +578,7 @@
         <div><label class="block text-xs sidebar-text mb-1" for="int-ejecutivo">Ejecutivo</label><select id="int-ejecutivo" onchange="dibujarInteresados()" class="rounded-lg px-3 py-2 text-sm"></select></div>
         <div><label class="block text-xs sidebar-text mb-1" for="int-proyecto">Proyecto</label><select id="int-proyecto" onchange="dibujarInteresados()" class="rounded-lg px-3 py-2 text-sm"></select></div>
         <label class="flex items-center gap-2 text-sm val-text cursor-pointer pb-2"><input id="int-sin-atender" type="checkbox" onchange="dibujarInteresados()" class="w-4 h-4"> Solo sin atender</label>
-        <label class="flex items-center gap-2 text-sm val-text cursor-pointer pb-2"><input id="int-cerrados" type="checkbox" onchange="dibujarInteresados()" class="w-4 h-4"> Mostrar también cerrados y compras</label>
+        <label class="flex items-center gap-2 text-sm val-text cursor-pointer pb-2"><input id="int-cerrados" type="checkbox" onchange="dibujarInteresados()" class="w-4 h-4"> Mostrar también cerrados (ganados y perdidos)</label>
         <button type="button" onclick="cargarInteresados()" class="text-xs px-3 py-2 rounded-lg glass sidebar-text hover:text-violet-400 transition mb-1">Actualizar</button>
       </div>
       <div class="flex flex-wrap items-center gap-2" id="int-pestanas" role="tablist">
@@ -1037,7 +1037,7 @@
   // ── Clientes interesados: documentos enviados y quienes piden ejecutivo (owner y administradores; el servidor también lo exige) ──
   let _int = null, _intPestana = 'documentos'
   const _INT_COLOR = { atendido: ['#059669', 'rgba(5,150,105,.14)'], amarillo: ['#d97706', 'rgba(217,119,6,.16)'], rojo: ['#dc2626', 'rgba(220,38,38,.14)'], reciente: ['#64748b', 'rgba(100,116,139,.14)'] }
-  const _INT_ESTADOS = { sin_contactar: 'Sin contactar', primer_wtsp: 'Primer WA', primer_llamado: 'Primer llamado', interesado: 'Interesado', sin_rsh: 'Sin RSH', creando_rsh: 'Creando RSH', enviando_docs: 'Enviando docs', por_evaluar: 'Por evaluar', en_evaluacion: 'En evaluación', cotizacion_enviada: 'Cotización enviada', aprobado: 'Aprobado', compra: 'Compra', no_interesado: 'No interesado', no_califica: 'No califica', cierre_perdido: 'Cierre perdido', descartado: 'Descartado' }
+  const _INT_ESTADOS = { sin_contactar: 'Nuevo', primer_wtsp: 'Contactado', primer_llamado: 'Contactado', interesado: 'Interesado', sin_rsh: 'Sin RSH', creando_rsh: 'Creando RSH', enviando_docs: 'Enviando docs', por_evaluar: 'Por evaluar', en_evaluacion: 'En evaluación', cotizacion_enviada: 'Cotización enviada', contactar_futuro: 'Contactar a futuro', aprobado: 'Aprobado', compra: 'Cierre ganado', no_interesado: 'No interesado', no_califica: 'No califica', cierre_perdido: 'Cierre perdido', descartado: 'Descartado' }
   const _intHoras = h => h == null ? '' : h < 48 ? `${Math.max(1, Math.round(h))} h` : `${Math.floor(h / 24)} d`
   const _intFecha = iso => { const f = iso ? new Date(iso) : null; return f && !isNaN(f) ? f.toLocaleString('es-CL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Santiago' }) : '—' }
   const _intHace = iso => { const f = iso ? new Date(iso) : null; return f && !isNaN(f) ? 'hace ' + _intHoras(Math.max(0, (Date.now() - f.getTime()) / 36e5)) : '' }
@@ -1091,8 +1091,8 @@
   }
 
   // ── Comisiones de vendedores (owner y administradores; el servidor también lo exige) ──
-  const _CV_ETAPAS = [['compra', 'Ganado (venta confirmada)'], ['compra_sin_confirmar', 'Compra sin confirmar'], ['aprobado', 'Proyección: Aprobado'], ['en_evaluacion', 'Proyección: En evaluación']]
-  const _CV_ROTULO = { compra: 'Compra confirmada', compra_sin_confirmar: 'Compra sin confirmar', aprobado: 'Aprobado', en_evaluacion: 'En evaluación' }
+  const _CV_ETAPAS = [['compra', 'Ganado (venta confirmada)'], ['compra_sin_confirmar', 'Venta sin confirmar'], ['aprobado', 'Proyección: Aprobado'], ['en_evaluacion', 'Proyección: En evaluación']]
+  const _CV_ROTULO = { compra: 'Venta confirmada', compra_sin_confirmar: 'Venta sin confirmar', aprobado: 'Aprobado', en_evaluacion: 'En evaluación' }
   const _CV_MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
   let _cv = null
   let _cvUfCargada = false
