@@ -100,6 +100,11 @@ class Settings(BaseSettings):
     # por más de 24 h y, si hay plantillas configuradas, les escribe: una plantilla «por defecto» a quien sigue sin atender y una de «remarketing» a quien lleva más de 7 días sin responder.
     # Requiere haber ejecutado supabase/migraciones/2026-11-17_seguimiento_y_recotizacion.sql. Plantillas de Meta de solo texto; vacías = no se escribe a los clientes (solo se avisa al equipo).
     seguimiento_automatico: bool = Field(False, validation_alias=_alias("SEGUIMIENTO_AUTOMATICO"))
+    # Chat (app/services/interesados_bot.py): avisos al equipo por interés del cliente y ficha para quien escribe por su cuenta. Encendidos por defecto; con "false" vuelve lo de antes.
+    # CHAT_ASIGNAR_A: id del usuario que recibe esas fichas; vacío = el owner.
+    avisos_interes: bool = Field(True, validation_alias=_alias("AVISOS_INTERES"))
+    crear_ficha_chat: bool = Field(True, validation_alias=_alias("CREAR_FICHA_CHAT"))
+    chat_asignar_a: str = Field("", validation_alias=_alias("CHAT_ASIGNAR_A"))
     template_sin_atender_wa: str = Field("", validation_alias=_alias("TEMPLATE_SIN_ATENDER_WA"))
     template_remarketing_wa: str = Field("", validation_alias=_alias("TEMPLATE_REMARKETING_WA"))
     # Seminuevos de Buydepa (app/services/buydepa.py). Contrato público documentado: GET {BASE}/_web/apartments?page=N&pageSize=1000. La llave es OPCIONAL (cabecera X-Api-Key, solo se envía si tiene
@@ -152,7 +157,7 @@ class Settings(BaseSettings):
     host: str = Field("0.0.0.0", validation_alias=_alias("HOST"))
     port: int = Field(8000, validation_alias=_alias("PORT"))
 
-    @field_validator("enable_docs", "expose_error_detail", "wa_signature_enforce", "avisos_persistentes", "seguimiento_automatico", "buydepa_mostrar_pie_publico", mode="before")
+    @field_validator("enable_docs", "expose_error_detail", "wa_signature_enforce", "avisos_persistentes", "seguimiento_automatico", "buydepa_mostrar_pie_publico", "avisos_interes", "crear_ficha_chat", mode="before")
     @classmethod
     def _enable_docs_laxo(cls, v):
         # Igual que antes: cualquier cosa distinta de 1/true/yes/on es False (nunca error)

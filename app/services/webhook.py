@@ -15,10 +15,10 @@ from app.clients.whatsapp import send_whatsapp_message
 from app.core.config import get_settings
 from app.core.errors import registrar_error
 from app.core.utilidades import _normalize_phone, _safe_httpx_error
-from app.services.avisos import _notificar_ejecutivo_wa
 from app.services.bot import _obtener_otros_proyectos, generar_respuesta_ia
 from app.services.documentos_prospecto import etiquetar_documentos_sin_tipo, obtener_documentos_prospecto
 from app.services import baja_whatsapp
+from app.services import interesados_bot as ib
 from app.services.horarios import _dentro_horario_bot
 from app.services.mensajes import insertar_mensaje, obtener_historial_mensajes
 from app.services.prospectos import (
@@ -75,6 +75,14 @@ async def _procesar_webhook(msg: Dict, es_reintento: bool = False, responder: bo
                 estado="RESPONDIO",
             )
             if prospecto and prospecto.get("proyecto_id"):
+                proyecto = await obtener_proyecto_por_id(prospecto["proyecto_id"])
+
+        # Quien escribe por su cuenta queda con ficha y alguien a cargo (no los contestadores de otras empresas ni quien pide que no le escriban)
+        texto_llegado = ((msg.get("text") or {}).get("body") or "").strip() if msg_type == "text" else ""
+        if prospecto and not prospecto.get("cliente_id") and msg_type in ("text", "image", "document") and not ib.es_contestador(texto_llegado) and not ib.rechaza(texto_llegado) \
+                and from_number != _normalize_phone(get_settings().admin_notify_phone or ""):
+            await asyncio.shield(_lanzar(ib.asegurar_ficha(prospecto, from_number, msg.get("_nombre_perfil"))))
+            if prospecto.get("proyecto_id") and not proyecto:
                 proyecto = await obtener_proyecto_por_id(prospecto["proyecto_id"])
 
         prospecto_id = (prospecto or {}).get("id")
@@ -161,6 +169,13 @@ async def _procesar_webhook(msg: Dict, es_reintento: bool = False, responder: bo
                                 mensaje="No se pudo cargar el historial/documentos; el bot responde sin ese contexto",
                                 nivel=logging.WARNING)
 
+        # La respuesta automática de otra empresa no se contesta (el bot quedaba conversando con su contestador)
+        if ib.es_contestador(text, historial):
+            logger.info("Respuesta automática de otra empresa: no se contesta a %s", from_number)
+            if prospecto_id:
+                await _supabase_request("PATCH", "/Prospecto", params={"id": f"eq.{prospecto_id}"}, json={"pendiente_respuesta": False})
+            return
+
         # Cargar otros proyectos de la misma empresa para contexto del bot
         otros_proyectos: List[Dict] = []
         if proyecto:
@@ -182,7 +197,7 @@ async def _procesar_webhook(msg: Dict, es_reintento: bool = False, responder: bo
             otros_proyectos=otros_proyectos,
         )
 
-        reply_text      = (resultado["respuesta"] or "").strip()
+        reply_text      = ib.formato_whatsapp((resultado["respuesta"] or "").strip())
         siguiente_paso  = resultado["siguiente_paso"]
         datos_extraidos = resultado["datos_extraidos"]
 
@@ -212,7 +227,7 @@ async def _procesar_webhook(msg: Dict, es_reintento: bool = False, responder: bo
             await _supabase_request("PATCH", "/Prospecto",
                 params={"id": f"eq.{prospecto_id}"},
                 json={"pendiente_respuesta": False})
-            if datos_extraidos or siguiente_paso:
+            if datos_extraidos or siguiente_paso or ib.muestra_interes(text) or ib.pide_persona(text) or ib.promete_contacto(reply_text):
                 paso_actual_prospecto = (prospecto or {}).get("paso") or "BIENVENIDA"
 
                 # FASE 5.1 — guardar el paso de origen cuando el cliente se marca NO_INTERESADO
@@ -229,6 +244,13 @@ async def _procesar_webhook(msg: Dict, es_reintento: bool = False, responder: bo
                     elif sub_prev:
                         datos_extraidos["motivo_no_califica"] = "subsidio_previo"
 
+                # Lo que el equipo tiene que saber de este turno: interés, pedido o promesa de contacto
+                if get_settings().avisos_interes:
+                    senales, avisos = ib.senales(prospecto or {}, text, reply_text, datos_extraidos, siguiente_paso)
+                else:
+                    senales, avisos = {}, ([ib.CONTACTO] if datos_extraidos.get("quiere_contacto_ejecutivo") else [])
+                datos_extraidos.update(senales)
+
                 await actualizar_datos_prospecto(
                     prospecto_id,
                     datos_extraidos,
@@ -236,14 +258,9 @@ async def _procesar_webhook(msg: Dict, es_reintento: bool = False, responder: bo
                     paso_origen=paso_origen,
                 )
 
-                # Notificar ejecutivo si el cliente pide contacto humano
-                if datos_extraidos.get("quiere_contacto_ejecutivo") and cliente_id_prospecto:
-                    nombre_p = (prospecto or {}).get("nombre") or from_number
-                    asyncio.create_task(_notificar_ejecutivo_wa(
-                        cliente_id=cliente_id_prospecto,
-                        nombre_cliente=nombre_p,
-                        accion="necesita_ayuda",
-                    ))
+                if cliente_id_prospecto:
+                    for accion in avisos:
+                        asyncio.create_task(ib.avisar_equipo(cliente_id_prospecto, (prospecto or {}).get("nombre") or from_number, accion))
 
     except Exception as e:
         logger.exception("Error procesando webhook: %s", _safe_httpx_error(e))

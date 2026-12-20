@@ -22,6 +22,7 @@ from app.services.recovery import _recovery_loop
 from app.services.avisos_cola import bucle_avisos
 from app.services.temperatura import bucle_temperatura
 from app.services.seguimiento_auto import bucle_seguimiento
+from app.services.interesados_bot import bucle_interesados
 from app.services.recordatorios import bucle_recordatorios
 from app.services.buydepa import bucle_buydepa
 from app.services.evaluacion_programada import bucle_evaluaciones
@@ -73,6 +74,7 @@ async def _lifespan(app: FastAPI):
     tarea_recordatorios = asyncio.create_task(bucle_recordatorios())   # avisos por WhatsApp de los recordatorios con hora (cada minuto)
     tarea_seguimiento = asyncio.create_task(bucle_seguimiento())   # sin atender 24 h / remarketing 7 días (apagado con SEGUIMIENTO_AUTOMATICO apagado)
     tarea_buydepa = asyncio.create_task(bucle_buydepa())   # seminuevos de Buydepa: sincronización automática cada BUYDEPA_SYNC_INTERVAL_HOURS (0 = apagada)
+    tarea_interesados = asyncio.create_task(bucle_interesados())   # mostró interés y calló, o escribió sin respuesta (apagado con AVISOS_INTERES=false)
     tarea_evaluaciones = asyncio.create_task(bucle_evaluaciones())   # evaluaciones programadas para enviarse en horario laboral (cada minuto)
     try:
         yield
@@ -83,7 +85,8 @@ async def _lifespan(app: FastAPI):
         tarea_recordatorios.cancel()
         tarea_buydepa.cancel()
         tarea_evaluaciones.cancel()
-        await asyncio.gather(tarea_avisos, tarea_temperatura, tarea_seguimiento, tarea_recordatorios, tarea_buydepa, tarea_evaluaciones, return_exceptions=True)   # un envío a medias termina de cancelarse antes de cerrar el cliente HTTP
+        tarea_interesados.cancel()
+        await asyncio.gather(tarea_interesados, tarea_avisos, tarea_temperatura, tarea_seguimiento, tarea_recordatorios, tarea_buydepa, tarea_evaluaciones, return_exceptions=True)   # un envío a medias termina de cancelarse antes de cerrar el cliente HTTP
         await cerrar_http()
         await cerrar_anthropic()
         user_cache.vaciar()
@@ -183,8 +186,11 @@ async def receive_webhook(request: Request, background_tasks: BackgroundTasks):
                 # Actualizaciones de estado (entregado, leído, fallido): todas las del lote
                 for estado in value.get("statuses") or []:
                     _lanzar(_procesar_status(estado))
+                nombres = {str(c.get("wa_id")): (c.get("profile") or {}).get("name") for c in value.get("contacts") or [] if isinstance(c, dict)}
                 for msg in value.get("messages") or []:
                     if _es_mensaje_nuevo(msg):
+                        if nombres.get(str(msg.get("from"))):
+                            msg["_nombre_perfil"] = nombres[str(msg.get("from"))]          # el nombre que la persona tiene en WhatsApp (para su ficha)
                         mensajes_nuevos.append(msg)
 
         # Los mensajes de un mismo número se atienden en orden y responde solo el último (debounce por número);

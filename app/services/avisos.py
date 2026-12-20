@@ -38,6 +38,10 @@ def _wamid_de(respuesta: Any) -> Optional[str]:
         return None
 
 
+# Lo que lee el ejecutivo en el WhatsApp (la clave es la que se guarda en la cola)
+_TEXTOS_URGENTES = {"necesita_ayuda": "Pide que lo contacten"}
+
+
 async def _enviar_aviso_urgente(cliente_id: int, nombre_cliente: str, accion: str) -> Tuple[Dict[str, Any], Optional[str]]:
     """Cuerpo del aviso urgente al ejecutivo asignado, sin la espera de horario ni el manejo de errores. Devuelve
     (resultado, wamid); las excepciones (base, red, Meta) suben a quien llama: el camino de siempre las registra y
@@ -58,7 +62,7 @@ async def _enviar_aviso_urgente(cliente_id: int, nombre_cliente: str, accion: st
         to=celular,
         template_name="recordatorio_wtsp",
         language_code="es_CL",
-        body_text_params=[nombre_cliente, accion, proyecto_nombre],
+        body_text_params=[nombre_cliente, _TEXTOS_URGENTES.get(accion, accion), proyecto_nombre],
     )
     logger.info("WA notif ejecutivo → %s | cliente=%s | accion=%s | proyecto=%s",
                 celular, nombre_cliente, accion, proyecto_nombre)
