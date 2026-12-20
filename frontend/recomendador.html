@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+{% include "partials/_head.html" %}
+<script type="application/ld+json">{{ json_ld | tojson }}</script>
+{% include "partials/_estilos_ficha.html" %}
+<style>
+  .rec-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+  @media (min-width: 980px) { .rec-grid { grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); } }
+  .rec-caja { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.25rem; min-width: 0; }
+  .rec-caja h2 { font-size: 1.1rem; font-weight: 800; margin-bottom: 0.9rem; }
+  .rec-campo { display: flex; flex-direction: column; gap: 0.3rem; margin-bottom: 1rem; }
+  .rec-campo > label, .rec-campo .rec-etiqueta { font-size: 0.9rem; font-weight: 700; color: var(--ink); }
+  .rec-campo small { font-size: 0.8rem; color: var(--text-subtle); line-height: 1.5; }
+  .rec-campo select, .rec-campo input { width: 100%; font: inherit; font-size: 1rem; padding: 0.65rem 0.8rem; border: 1px solid var(--border-strong); border-radius: 0.6rem; background: #fff; color: var(--ink); }
+  .rec-campo select:focus-visible, .rec-campo input:focus-visible, .rec-btn-chip:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+  .rec-fila { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem; gap: 0.5rem; }
+  .rec-fila-2 { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; }
+  .rec-btn-chip { font: inherit; font-weight: 700; padding: 0.6rem 0.9rem; border: 1px solid var(--blue); background: #fff; color: var(--blue); border-radius: 0.6rem; cursor: pointer; }
+  .rec-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.4rem; }
+  .rec-chip { display: inline-flex; align-items: center; gap: 0.35rem; background: var(--blue-soft); border: 1px solid var(--blue-border); color: var(--blue); border-radius: 999px; padding: 0.2rem 0.4rem 0.2rem 0.7rem; font-size: 0.88rem; font-weight: 600; }
+  .rec-chip button { border: 0; background: transparent; color: inherit; font-size: 1.05rem; line-height: 1; cursor: pointer; padding: 0 0.25rem; }
+  .rec-error { font-size: 0.9rem; color: #b3261e; background: #fdecea; border: 1px solid #f3b9b4; border-radius: 0.6rem; padding: 0.65rem 0.85rem; margin: 0 0 1rem; line-height: 1.5; }
+  .rec-privado { font-size: 0.8rem; color: var(--text-subtle); line-height: 1.6; margin-top: 0.8rem; }
+  .rec-vacio { color: var(--text-muted); font-size: 0.98rem; line-height: 1.6; }
+  .rec-tit { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-subtle); margin: 1.2rem 0 0.6rem; }
+  .rec-tarjeta { display: grid; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; margin-bottom: 1rem; background: #fff; }
+  @media (min-width: 640px) { .rec-tarjeta { grid-template-columns: 11rem minmax(0, 1fr); } }
+  .rec-foto { background: var(--blue-soft); min-height: 11rem; position: relative; }
+  .rec-foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .rec-cuerpo { padding: 1rem 1.1rem; min-width: 0; }
+  .rec-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.8rem; }
+  .rec-cab h3 { font-size: 1.1rem; font-weight: 800; margin: 0; overflow-wrap: anywhere; }
+  .rec-punt { flex: none; text-align: center; background: var(--green-soft); color: var(--green); border: 1px solid #b7e4c7; border-radius: 0.7rem; padding: 0.25rem 0.6rem; font-weight: 800; font-size: 1.25rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .rec-punt small { display: block; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+  .rec-casi .rec-punt { background: #fff7ed; color: #7c3a05; border-color: #f5c58b; }
+  .rec-sub { font-size: 0.88rem; color: var(--text-muted); margin: 0.2rem 0 0.5rem; }
+  .rec-precio b { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+  .rec-precio span { color: var(--text-muted); font-size: 0.92rem; margin-left: 0.3rem; }
+  .rec-razones { margin: 0.7rem 0; padding-left: 1.15rem; font-size: 0.93rem; line-height: 1.55; list-style: disc; }
+  .rec-razones li { margin-bottom: 0.3rem; }
+  .rec-falta { font-size: 0.93rem; line-height: 1.55; background: #fff7ed; border: 1px solid #f5c58b; border-radius: 0.6rem; padding: 0.6rem 0.8rem; margin: 0.6rem 0; }
+  .rec-cifras { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; font-size: 0.85rem; color: var(--text-muted); margin: 0.4rem 0 0.7rem; }
+  .rec-cifras b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .rec-detalle summary { cursor: pointer; font-size: 0.88rem; font-weight: 700; color: var(--blue); }
+  .rec-barra { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) 2.6rem; gap: 0.5rem; align-items: center; font-size: 0.82rem; margin: 0.35rem 0; }
+  .rec-barra i { display: block; height: 0.5rem; background: var(--border); border-radius: 999px; overflow: hidden; }
+  .rec-barra i b { display: block; height: 100%; background: var(--blue); }
+  .rec-barra span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .rec-acciones { margin-top: 0.8rem; }
+  .rec-leyenda { font-size: 0.85rem; color: var(--text-muted); line-height: 1.6; background: var(--bg2); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-top: 1rem; }
+  .rec-faq h3 { font-size: 1.05rem; font-weight: 800; margin: 1.1rem 0 0.3rem; }
+  .rec-cargando { color: var(--text-muted); }
+</style>
+<link rel="stylesheet" href="/css/sitio.css" />
+</head>
+<body>
+
+{% include "partials/_navbar.html" %}
+
+<main>
+  <section class="section-sm">
+    <div class="container sf-cab">
+      <nav class="sf-migas" aria-label="Ruta de navegación">
+        <a href="/">Inicio</a><span aria-hidden="true">›</span><span aria-current="page">Encuentra tu proyecto</span>
+      </nav>
+      <div class="chip">Herramienta gratuita</div>
+      <h1>Encuentra tu proyecto: viviendas con subsidio que calzan con tu caso</h1>
+      <p class="sf-resumen">Cuéntanos tu sueldo, tu ahorro, tu subsidio y dónde quieres vivir. Te mostramos los proyectos que mejor te calzan y <strong>por qué</strong>, con números: dividendo estimado, ahorro que se pide, subsidio y ubicación.
+        También los que casi calzan, con lo que te falta.</p>
+    </div>
+  </section>
+
+  <section class="section-sm" style="padding-top:0">
+    <div class="container rec-grid">
+      <form class="rec-caja" id="rec-form" onsubmit="return false" aria-labelledby="rec-titulo-form" novalidate>
+        <h2 id="rec-titulo-form">Tu caso</h2>
+        <noscript><p class="rec-error">Esta herramienta necesita JavaScript. Mientras tanto, mira <a href="/viviendas">nuestras viviendas</a> o la <a href="/calculadora">calculadora de ahorro y pie</a>.</p></noscript>
+        <div id="rec-error" class="rec-error" role="alert" hidden></div>
+
+        <div class="rec-campo">
+          <label for="rec-sueldo">Sueldo líquido mensual (en pesos)</label>
+          <input id="rec-sueldo" type="text" inputmode="numeric" autocomplete="off" placeholder="Ej.: 1.500.000" />
+          <small>Lo que recibes al mes. Si vas a postular con otra persona, suma sus ingresos.</small>
+        </div>
+
+        <div class="rec-campo">
+          <label for="rec-trabajo">Tu situación laboral</label>
+          <select id="rec-trabajo">
+            <option value="estable">Contrato indefinido</option>
+            <option value="otro">Independiente, boletas o plazo fijo</option>
+          </select>
+        </div>
+
+        <div class="rec-campo">
+          <label for="rec-deuda">Deudas que pagas al mes <span style="font-weight:400">(opcional, en pesos)</span></label>
+          <input id="rec-deuda" type="text" inputmode="numeric" autocomplete="off" placeholder="Ej.: 80.000" />
+          <small>Cuotas de créditos, tarjetas o préstamos. Cuentan para el tope del banco.</small>
+        </div>
+
+        <div class="rec-campo">
+          <span class="rec-etiqueta" id="rec-etiqueta-ahorro">¿Cuánto ahorro tienes?</span>
+          <div class="rec-fila">
+            <input id="rec-ahorro" type="text" inputmode="decimal" autocomplete="off" placeholder="Ej.: 80" aria-labelledby="rec-etiqueta-ahorro" />
+            <select id="rec-unidad" aria-label="Unidad del ahorro"><option value="uf">UF</option><option value="clp">Pesos</option></select>
+          </div>
+          <small>Puede ser 0. Lo que tienes en tu cuenta de ahorro para la vivienda.</small>
+        </div>
+
+        <div class="rec-campo">
+          <label for="rec-integrantes">¿Cuántas personas son en tu grupo familiar?</label>
+          <select id="rec-integrantes"></select>
+        </div>
+
+        <div class="rec-campo">
+          <label for="rec-subsidio">Tu subsidio</label>
+          <select id="rec-subsidio">
+            <option value="no_se">Todavía no lo sé</option>
+            <option value="ds19">DS19 (integración social)</option>
+            <option value="ds1_t2">DS1 Tramo 2</option>
+            <option value="ds1_t3">DS1 Tramo 3</option>
+            <option value="ninguno">Sin subsidio</option>
+          </select>
+          <small>¿No sabes cuál te corresponde? Mira <a href="/mi-camino">Mi Camino</a>.</small>
+        </div>
+
+        <div class="rec-campo">
+          <label for="rec-region">¿En qué región quieres vivir?</label>
+          <select id="rec-region"><option value="cualquiera">Cualquiera</option></select>
+        </div>
+
+        <div class="rec-campo">
+          <label for="rec-comuna">Comunas que te interesan <span style="font-weight:400">(opcional, hasta 3)</span></label>
+          <div class="rec-fila-2">
+            <select id="rec-comuna"><option value="">Elige una comuna</option></select>
+            <button type="button" class="rec-btn-chip" id="rec-agregar">Agregar</button>
+          </div>
+          <div class="rec-chips" id="rec-chips" aria-live="polite"></div>
+          <small>Con una comuna, también consideramos las cercanas.</small>
+        </div>
+
+        <div class="rec-campo">
+          <label for="rec-entrega">¿Cuándo la necesitas?</label>
+          <select id="rec-entrega">
+            <option value="indiferente">Me da lo mismo</option>
+            <option value="inmediata">Entrega inmediata</option>
+            <option value="futura">Puedo esperar a una entrega futura</option>
+          </select>
+        </div>
+
+        <div class="rec-campo">
+          <label for="rec-tipo">Tipo de vivienda</label>
+          <select id="rec-tipo">
+            <option value="indiferente">Nueva o semi-nueva</option>
+            <option value="nueva">Solo nuevas</option>
+            <option value="semi-nueva">Solo semi-nuevas</option>
+          </select>
+        </div>
+
+        <button type="submit" class="btn btn-red" id="rec-enviar">Encontrar mis proyectos</button>
+        <p class="rec-privado">Guardamos tus respuestas de forma anónima, en rangos y sin tu nombre, correo ni teléfono, para mejorar las recomendaciones. Mira la <a href="/privacidad">política de privacidad</a>.</p>
+      </form>
+
+      <div class="rec-caja" id="rec-resultado" aria-live="polite" aria-labelledby="rec-titulo-res">
+        <h2 id="rec-titulo-res">Tus proyectos</h2>
+        <div id="rec-res-cuerpo"><p class="rec-vacio">Completa tu caso y aquí verás los proyectos que mejor te calzan, con los números de por qué: tu dividendo estimado, el ahorro que se pide, el subsidio y la ubicación.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sf-sec sf-bloque" style="background:var(--bg2)">
+    <div class="container">
+      <h2>Cómo calculamos</h2>
+      <ul>
+        <li><strong>Primero descartamos</strong> lo que no sirve: proyectos sin unidades disponibles, que no aceptan tu subsidio, o donde tu ahorro o tu sueldo no alcanzan. Usamos las mismas cuentas de nuestra <a href="/calculadora">calculadora de ahorro y pie</a>.</li>
+        <li><strong>Después puntuamos de 0 a 100</strong> lo que queda: calce financiero (tu dividendo frente a tu sueldo y tu ahorro frente al que se pide), ubicación (misma comuna, comuna cercana, misma región), subsidio, entrega, tamaño y condiciones del proyecto. Cada recomendación muestra su desglose.</li>
+        <li><strong>El dividendo</strong> es una estimación con una tasa de ejemplo (4,5 % anual, 30 años). El tope habitual es 30 % de tu sueldo en un banco y 25 % en una mutuaria; las deudas que pagas cuentan dentro del tope. Lo ves como rango porque depende del banco.</li>
+        <li><strong>Los precios</strong> van en UF, con su aproximado en pesos según la UF de hoy. Los informa cada inmobiliaria y pueden cambiar sin aviso.</li>
+      </ul>
+      <div class="rec-faq">
+        <h2 style="margin-top:1.5rem">Preguntas frecuentes</h2>
+        <h3>¿Esto es una evaluación de crédito o una promesa de subsidio?</h3>
+        <p>No. Es una guía referencial. QueSubsidio no es un banco ni el MINVU, no otorga créditos ni subsidios y no puede garantizar que obtengas uno. El banco confirma tu crédito y el subsidio depende de tu postulación.</p>
+        <h3>¿Por qué me muestran estos proyectos y no otros?</h3>
+        <p>Porque son los que mejor puntaje obtienen con tu caso. Cada tarjeta explica sus razones con cifras. Los que casi calzan aparecen aparte, con lo que te falta.</p>
+        <h3>¿Se guardan mis respuestas?</h3>
+        <p>Guardamos tus respuestas de forma anónima: en rangos (por ejemplo, el sueldo por tramos de $100.000), sin tu nombre, correo, teléfono ni dirección de internet. Sirven para mejorar las recomendaciones.</p>
+        <h3>¿Qué hago después?</h3>
+        <p>Abre el proyecto que te guste y deja tus datos para que un ejecutivo te contacte; la persona que te atienda venderá la vivienda que tú elijas.</p>
+      </div>
+      <div class="sf-acciones">
+        <a href="/#registro" class="btn btn-red">Evaluar mi caso</a>
+        <a href="/calculadora" class="btn btn-outline">Calculadora de ahorro y pie</a>
+        <a href="/viviendas" class="btn btn-outline">Ver viviendas</a>
+      </div>
+      <p class="sf-nota">Información referencial. Los montos, ahorros y topes cambian según el proyecto y el llamado de cada subsidio: confirma siempre con la inmobiliaria y en la fuente oficial antes de decidir.</p>
+    </div>
+  </section>
+</main>
+
+{% include "partials/_footer.html" %}
+{% include "partials/_scripts_common.html" %}
+
+<script>
+const $ = id => document.getElementById(id)
+const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+const _comunas = []                    // las comunas elegidas (hasta 3)
+let _regiones = []
+let _consulta = null                   // el id anónimo de la última consulta (para saber qué proyecto abrió)
+
+function leerNumero(texto) {
+  const t = String(texto || '').trim().replace(/\s/g, '')
+  if (!t) return null
+  const n = Number(/,/.test(t) ? t.replace(/\./g, '').replace(',', '.') : (/^\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '') : t))
+  return Number.isFinite(n) ? n : null
+}
+function urlSegura(u) { return typeof u === 'string' && /^https:\/\//i.test(u) ? u : '' }
+
+function llenarComunas() {
+  const region = $('rec-region').value
+  const sel = $('rec-comuna')
+  const grupos = region === 'cualquiera' ? _regiones : _regiones.filter(r => r.clave === region)
+  sel.innerHTML = '<option value="">Elige una comuna</option>' + grupos.map(r => `<optgroup label="${esc(r.nombre)}">${r.comunas.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</optgroup>`).join('')
+}
+function dibujarChips() {
+  $('rec-chips').innerHTML = _comunas.map((c, i) => `<span class="rec-chip">${esc(c)}<button type="button" aria-label="Quitar ${esc(c)}" data-quitar="${i}">×</button></span>`).join('')
+}
+function agregarComuna() {
+  const v = $('rec-comuna').value
+  if (v && !_comunas.includes(v) && _comunas.length < 3) { _comunas.push(v); dibujarChips() }
+  $('rec-comuna').value = ''
+}
+async function cargarGeografia() {
+  try {
+    const r = await fetch('/api/recomendador/geografia')
+    _regiones = (await r.json()).regiones || []
+    $('rec-region').innerHTML = '<option value="cualquiera">Cualquiera</option>' + _regiones.map(x => `<option value="${esc(x.clave)}">${esc(x.nombre)}</option>`).join('')
+    llenarComunas()
+  } catch (e) { /* el formulario sirve igual sin comunas */ }
+}
+
+function mostrarError(t) { const e = $('rec-error'); e.textContent = t || ''; e.hidden = !t }
+
+function tarjeta(x, casi) {
+  const foto = urlSegura(x.imagen)
+  const sub = [x.comuna, x.region, x.condicion === 'nueva' ? 'Nueva' : 'Semi-nueva', x.tipologia.nombre].filter(Boolean).map(esc).join(' · ')
+  const cifras = casi ? [x.dividendo_texto ? `Dividendo estimado: <b>${esc(x.dividendo_texto)}</b>` : '', x.ahorro_requerido_texto ? `Ahorro que se pide: <b>${esc(x.ahorro_requerido_texto)}</b>` : '', x.subsidio_texto ? `Subsidio informado: <b>${esc(x.subsidio_texto)}</b>` : ''].filter(Boolean) : []          // en las que calzan, estas cifras ya van dentro de las razones
+  const razones = !casi && x.razones.length ? `<ul class="rec-razones">${x.razones.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : ''
+  const falta = casi && x.que_falta ? `<p class="rec-falta"><strong>Qué te falta:</strong> ${esc(x.que_falta)}</p>` : ''
+  const detalle = !casi && x.factores.length ? `<details class="rec-detalle"><summary>¿Cómo se calculó este puntaje?</summary>${x.factores.map(f => `<div class="rec-barra"><span>${esc(f.nombre)} <small>(${esc(f.peso)} %)</small></span><i><b style="width:${Math.max(0, Math.min(100, Number(f.puntaje) || 0))}%"></b></i><span>${esc(f.puntaje)}</span></div>`).join('')}</details>` : ''
+  return `<article class="rec-tarjeta ${casi ? 'rec-casi' : ''}">
+    <div class="rec-foto">${foto ? `<img src="${esc(foto)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ''}</div>
+    <div class="rec-cuerpo">
+      <div class="rec-cab"><h3>${esc(x.nombre)}</h3><span class="rec-punt" title="Puntaje de calce con tu caso">${esc(x.puntaje)}<small>de 100</small></span></div>
+      <p class="rec-sub">${sub}</p>
+      <p class="rec-precio"><b>${esc(x.valor_uf_texto)}</b><span>${esc(x.valor_clp_aprox)}</span></p>
+      ${razones}${falta}
+      ${cifras.length ? `<p class="rec-cifras">${cifras.map(c => `<span>${c}</span>`).join('')}</p>` : ''}
+      ${detalle}
+      <div class="rec-acciones"><a class="btn ${casi ? 'btn-outline' : 'btn-red'}" href="${esc(x.ruta)}?rec=${esc(_consulta || '')}" data-abrir="${esc(x.slug)}">Ver el proyecto</a></div>
+    </div></article>`
+}
+function dibujar(r) {
+  const partes = []
+  if (r.recomendados.length) partes.push(`<div class="rec-tit">Los que mejor te calzan</div>` + r.recomendados.map(x => tarjeta(x, false)).join(''))
+  else partes.push(`<p class="rec-vacio"><strong>Con estas respuestas no encontramos un proyecto que calce hoy.</strong> Puedes probar con otra región, ahorrar un poco más, sumar el ingreso de otra persona o revisar tu subsidio en <a href="/mi-camino">Mi Camino</a>.</p>`)
+  if (r.casi.length) partes.push(`<div class="rec-tit">Casi calzan</div>` + r.casi.map(x => tarjeta(x, true)).join(''))
+  partes.push(`<p class="rec-leyenda"><strong>Referencial.</strong> ${esc(r.leyenda)} UF usada: ${r.uf ? esc(Math.round(r.uf.valor).toLocaleString('es-CL')) : '—'}${r.uf && r.uf.fecha ? ' (' + esc(r.uf.fecha) + ')' : ''}. Revisamos ${esc(r.evaluados)} proyectos.</p>`)
+  $('rec-res-cuerpo').innerHTML = partes.join('')
+}
+
+async function enviar() {
+  mostrarError('')
+  const sueldo = leerNumero($('rec-sueldo').value), ahorro = leerNumero($('rec-ahorro').value), deuda = leerNumero($('rec-deuda').value)
+  if (sueldo === null) return mostrarError('Escribe tu sueldo líquido mensual, por ejemplo 1.500.000.')
+  if (ahorro === null) return mostrarError('Escribe tu ahorro (puede ser 0).')
+  const btn = $('rec-enviar')
+  btn.disabled = true; btn.textContent = 'Buscando…'
+  $('rec-res-cuerpo').innerHTML = '<p class="rec-cargando">Estamos revisando los proyectos…</p>'
+  try {
+    const res = await fetch('/api/recomendador', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+      sueldo, ahorro, ahorro_unidad: $('rec-unidad').value, deuda: deuda || 0, integrantes: Number($('rec-integrantes').value), subsidio: $('rec-subsidio').value, trabajo: $('rec-trabajo').value,
+      region: $('rec-region').value, comunas: _comunas, entrega: $('rec-entrega').value, tipo: $('rec-tipo').value }) })
+    if (!res.ok) { const t = await res.text(); throw new Error(t || 'No pudimos buscar tus proyectos. Intenta de nuevo.') }
+    const r = await res.json()
+    _consulta = r.id
+    dibujar(r)
+    $('rec-resultado').scrollIntoView({ block: 'start', behavior: 'smooth' })
+  } catch (e) {
+    $('rec-res-cuerpo').innerHTML = '<p class="rec-vacio">No pudimos mostrar tus proyectos.</p>'
+    mostrarError(e.message || 'No pudimos buscar tus proyectos. Intenta de nuevo.')
+  } finally {
+    btn.disabled = false; btn.textContent = 'Encontrar mis proyectos'
+  }
+}
+
+function iniciar() {
+  $('rec-integrantes').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8].map(n => `<option value="${n}" ${n === 3 ? 'selected' : ''}>${n}${n === 8 ? ' o más' : ''}</option>`).join('')
+  $('rec-form').addEventListener('submit', e => { e.preventDefault(); enviar() })
+  $('rec-region').addEventListener('change', llenarComunas)
+  $('rec-agregar').addEventListener('click', agregarComuna)
+  $('rec-chips').addEventListener('click', e => { const i = e.target && e.target.dataset ? e.target.dataset.quitar : undefined; if (i !== undefined) { _comunas.splice(Number(i), 1); dibujarChips() } })
+  $('rec-res-cuerpo').addEventListener('click', e => {                          // anota qué proyecto abrió (sin datos personales)
+    const a = e.target.closest ? e.target.closest('a[data-abrir]') : null
+    if (a && _consulta && navigator.sendBeacon) navigator.sendBeacon('/api/recomendador/interes', new Blob([JSON.stringify({ id: _consulta, slug: a.dataset.abrir })], { type: 'application/json' }))
+  })
+  cargarGeografia()
+}
+iniciar()
+</script>
+</body>
+</html>

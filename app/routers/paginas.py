@@ -178,6 +178,29 @@ async def page_calculadora(request: Request):
     })
 
 
+@router.get("/encuentra-tu-proyecto")
+async def page_recomendador(request: Request):
+    """«Encuentra tu proyecto»: el recomendador público. La página es fija (se indexa); la recomendación la pide el navegador a /api/recomendador (ver app/services/recomendador.py)."""
+    titulo = "Encuentra tu proyecto: viviendas con subsidio para tu caso — QueSubsidio"
+    descripcion = ("Cuéntanos tu sueldo, ahorro y subsidio y te mostramos los proyectos que mejor te calzan, con el porqué en números: dividendo estimado, ahorro, subsidio y ubicación. Gratis y referencial.")
+    preguntas = [
+        ("¿Esto es una evaluación de crédito o una promesa de subsidio?", "No. Es una guía referencial. QueSubsidio no es un banco ni el MINVU, no otorga créditos ni subsidios y no puede garantizar que obtengas uno. El banco confirma tu crédito y el subsidio depende de tu postulación."),
+        ("¿Por qué me muestran estos proyectos y no otros?", "Porque son los que mejor puntaje obtienen con tu caso. Cada tarjeta explica sus razones con cifras. Los que casi calzan aparecen aparte, con lo que te falta."),
+        ("¿Se guardan mis respuestas?", "Guardamos tus respuestas de forma anónima: en rangos (por ejemplo, el sueldo por tramos de $100.000), sin tu nombre, correo, teléfono ni dirección de internet. Sirven para mejorar las recomendaciones."),
+        ("¿Qué hago después?", "Abre el proyecto que te guste y deja tus datos para que un ejecutivo te contacte; la persona que te atienda venderá la vivienda que tú elijas."),
+    ]
+    return templates.TemplateResponse(request, "recomendador.html", {
+        "active": "recomendador", "page_title": titulo, "page_description": descripcion, "page_path": "/encuentra-tu-proyecto",
+        "json_ld": {"@context": "https://schema.org", "@graph": [
+            {"@type": "WebApplication", "name": "Encuentra tu proyecto", "url": f"{SITIO_URL}/encuentra-tu-proyecto", "description": descripcion, "inLanguage": "es-CL",
+             "applicationCategory": "FinanceApplication", "operatingSystem": "Web", "isAccessibleForFree": True, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "CLP"}},
+            {"@type": "BreadcrumbList", "itemListElement": [
+                {"@type": "ListItem", "position": 1, "name": "Inicio", "item": f"{SITIO_URL}/"},
+                {"@type": "ListItem", "position": 2, "name": "Encuentra tu proyecto", "item": f"{SITIO_URL}/encuentra-tu-proyecto"}]},
+            {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in preguntas]}]},
+    })
+
+
 @router.get("/viviendas/{slug}")
 async def page_ficha_proyecto(request: Request, slug: str, o: str = ""):
     """Ficha pública de un proyecto (solo activos). ``?o=viviendas|bot`` dice desde dónde llegó la visita; solo se registra en el log."""
