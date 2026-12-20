@@ -7,6 +7,7 @@ from typing import Dict, List, Optional
 
 from app.clients.mindicador import _obtener_valor_uf
 from app.clients.supabase import _supabase_request
+from app.services import tipologias_venta as tv
 
 
 # ---------------------------------------------------------------------------
@@ -55,8 +56,10 @@ async def _pool_plantilla(nombre: str, proyecto: Optional[Dict], tipologia_id: O
     elif p.get("id"):
         tip_rows = await _supabase_request(
             "GET", "/Tipologia",
-            params={"proyecto_id": f"eq.{p['id']}", "select": "valor_uf,monto_subsidio", "order": "id.asc"},
+            params={"proyecto_id": f"eq.{p['id']}", "select": f"valor_uf,monto_subsidio,tipo_subsidio,{tv.CAMPOS_DE_VENTA}", "order": "id.asc"},
         ) or []
+        # «Desde X UF» sale solo de lo que se puede vender y ofrecer a cualquiera (sin agotadas ni las de solo DS1)
+        tip_rows = tv.para_cliente(tv.disponibles(tip_rows), bool(p.get("acepta_ds19")), None)[0]
     precios = [t.get("valor_uf") for t in tip_rows if t.get("valor_uf")]
     precio_min       = min(precios) if precios else None
     precio_desde     = f"{int(precio_min):,} UF".replace(",", ".") if precio_min else "a consultar"
@@ -64,12 +67,10 @@ async def _pool_plantilla(nombre: str, proyecto: Optional[Dict], tipologia_id: O
 
     # Monto subsidio desde tipología
     tip_monto = None
-    if tip_rows:
-        tip_monto = tip_rows[0].get("monto_subsidio")
-    elif p.get("id"):
-        _m_rows = await _supabase_request("GET", "/Tipologia",
-            params={"proyecto_id": f"eq.{p['id']}", "select": "monto_subsidio", "limit": "1", "order": "id.asc"}) or []
-        tip_monto = _m_rows[0].get("monto_subsidio") if _m_rows else None
+    if tipologia_id:
+        tip_monto = tip_rows[0].get("monto_subsidio") if tip_rows else None
+    elif tip_rows:
+        tip_monto = tv.referencia(tip_rows, True)[1]                  # de la más barata que tenga monto cargado
     try:
         tip_monto = float(tip_monto) if tip_monto is not None else None
     except (TypeError, ValueError):

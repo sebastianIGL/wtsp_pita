@@ -25,6 +25,7 @@ from app.services.bot.respuesta import _interpretar_respuesta
 from app.services.documentos import _CAMPOS_CALIFICACION, _lista_documentos_requeridos_texto, resumen_documentos
 from app.services import renta
 from app.services import seminuevos as sn
+from app.services import tipologias_venta as tv
 
 logger = logging.getLogger("wtsp_pita")
 
@@ -52,6 +53,8 @@ async def generar_respuesta_ia(
     paso_actual         = prospecto.get("paso") or "INICIO"
     # Construir datos de calificación desde columnas boolean dedicadas
     datos = {campo: prospecto.get(campo) for campo in _CAMPOS_CALIFICACION}
+    _blob = prospecto.get("datos")
+    subsidio_cliente = _blob.get("tipo_subsidio") if isinstance(_blob, dict) else None      # lo que el cliente dijo tener (se guarda en el blob ``datos``)
 
     mind = _construir_mind(proyecto)
 
@@ -62,18 +65,16 @@ async def generar_respuesta_ia(
 
     # Datos de Etapa y Tipologia (ya no viven en Proyecto)
     _etapa_bot = None
-    _tip_monto_bot = None
+    _tip_monto_bot = _precio_ref = _monto_ds1 = None
+    _tips_solo_ds1: List[Dict] = []
     if p.get("id"):
         _etapas_bot = await _supabase_request("GET", "/Etapa",
             params={"proyecto_id": f"eq.{p['id']}", "select": "fecha_entrega,estado,num_cuotas", "limit": "1", "order": "id.asc"}) or []
         _etapa_bot = _etapas_bot[0] if _etapas_bot else None
         _tips_bot = await _supabase_request("GET", "/Tipologia",
-            params={"proyecto_id": f"eq.{p['id']}", "select": "id,nombre,valor_uf,dormitorios,banos,superficie_util_m2,tipo_subsidio,monto_subsidio"}) or []
-        _raw_monto = _tips_bot[0].get("monto_subsidio") if _tips_bot else None
-        try:
-            _tip_monto_bot = float(_raw_monto) if _raw_monto is not None else None
-        except (TypeError, ValueError):
-            _tip_monto_bot = None
+            params={"proyecto_id": f"eq.{p['id']}", "select": f"id,nombre,valor_uf,dormitorios,banos,superficie_util_m2,tipo_subsidio,monto_subsidio,{tv.CAMPOS_DE_VENTA}", "order": "id.asc"}) or []
+        _tips_bot, _tips_solo_ds1 = tv.para_cliente(tv.disponibles(_tips_bot), bool(p.get("acepta_ds19")), subsidio_cliente)
+        _precio_ref, _tip_monto_bot = tv.referencia(_tips_bot, bool(p.get("acepta_ds19") or p.get("acepta_ds1_t23")))
 
     proyecto_fecha_entrega     = (_etapa_bot.get("fecha_entrega") if _etapa_bot else None) or "por confirmar"
     proyecto_ahorro_minimo     = p.get("ahorro_minimo_uf") or ("por confirmar" if p.get("condicion_propiedad") == "semi-nueva" else 50)      # en una semi-nueva no se inventa un monto
@@ -103,7 +104,8 @@ async def generar_respuesta_ia(
     if proyecto_acepta_ds19:
         subsidios_lineas.append(f"DS19: {proyecto_monto_subsidio}")
     if proyecto_acepta_ds1t23:
-        monto_ds1t23 = proyecto_subsidio_ds1t23 or _tip_monto_bot or ""
+        _monto_ds1 = tv.referencia([t for t in proyecto_tipologias + _tips_solo_ds1 if t.get("tipo_subsidio") in ("ds1_t23", "ambos")], True)[1]
+        monto_ds1t23 = proyecto_subsidio_ds1t23 or (f"{_monto_ds1:g}" if _monto_ds1 else "")
         subsidios_lineas.append(f"DS1 T2/T3 (adjudicado){f': {monto_ds1t23} UF' if monto_ds1t23 else ''}")
     subsidios_texto = " | ".join(subsidios_lineas) if subsidios_lineas else "Este proyecto NO acepta subsidios habitacionales"
 
@@ -123,7 +125,7 @@ async def generar_respuesta_ia(
     docs_pendientes_txt = _estado_lineas[1].replace("Pendientes: ", "") if len(_estado_lineas) > 1 else "(ninguno)"
 
     # Variables adicionales para nuevo PASOS_CONFIG
-    tipo_subsidio_datos   = datos.get("tipo_subsidio") or "no_determinado"
+    tipo_subsidio_datos   = subsidio_cliente or "no_determinado"
     tipo_entrega_proyecto = (_etapa_bot.get("estado") if _etapa_bot else None) or "entrega_futura"
     _rotulo_ahorro = "Ahorro mínimo"
     if _es_semi_nueva:
@@ -167,9 +169,8 @@ async def generar_respuesta_ia(
         )
     _credito_uf_est: Any = "consultar"
     if proyecto_tipologias:
-        _precios = [t.get("valor_uf") for t in proyecto_tipologias if t.get("valor_uf")]
-        if _precios:
-            _precio_min = min(_precios)
+        _precio_min = _precio_ref                                  # la misma tipología de la que sale el monto de subsidio
+        if _precio_min:
             if (_acepta_subsidio and not _monto_subsidio_num) or not isinstance(proyecto_ahorro_minimo, (int, float)):
                 pass                                           # acepta subsidio pero sin monto cargado: no se inventa → «consultar»
             else:
@@ -202,6 +203,12 @@ async def generar_respuesta_ia(
         f"Tipologías: {json.dumps(proyecto_tipologias, ensure_ascii=False)}\n"
         f"Notas: {proyecto_notas}"
     )
+    # Las de «solo DS1» solo se le muestran al modelo cuando se está preguntando por el subsidio, y marcadas
+    linea_solo_ds1 = ""
+    if paso_actual == "SUBSIDIO" and _tips_solo_ds1:
+        linea_solo_ds1 = ("Tipologías SOLO para quien YA tiene DS1 Tramo 2 o 3 adjudicado (si el cliente no dijo tenerlo, NO las menciones ni uses sus precios): "
+                          f"{json.dumps(_tips_solo_ds1, ensure_ascii=False)}\n")
+        datos_proyecto_texto += "\n" + linea_solo_ds1.rstrip()
 
     instrucciones = PASOS_CONFIG.get(paso_actual, PASOS_CONFIG["BIENVENIDA"]).format(
         nombre=nombre,
@@ -210,7 +217,7 @@ async def generar_respuesta_ia(
         estado_documentos=estado_documentos,
         ahorro_minimo=proyecto_ahorro_minimo,
         monto_subsidio=proyecto_monto_subsidio,
-        monto_subsidio_ds1t23=proyecto_subsidio_ds1t23 or "consultar",
+        monto_subsidio_ds1t23=proyecto_subsidio_ds1t23 or (f"{_monto_ds1:g}" if _monto_ds1 else "consultar"),
         proyecto=proyecto_nombre,
         datos_proyecto=datos_proyecto_texto,
         tipo_subsidio=tipo_subsidio_datos,
@@ -263,7 +270,7 @@ Cómo se paga el ahorro: {condicion_pago_ahorro}
 Sala piloto:         {'Sí' if proyecto_tiene_piloto else 'No disponible'}
 Valor reserva:       {f'{proyecto_reserva_uf} UF / ${proyecto_reserva_clp:,.0f}' if proyecto_reserva_clp else proyecto_reserva_uf or 'consultar'}
 Tipologías:          {json.dumps(proyecto_tipologias, ensure_ascii=False)}
-Notas del proyecto:  {proyecto_notas}
+{linea_solo_ds1}Notas del proyecto:  {proyecto_notas}
 
 ═══ INSTRUCCIONES DE ESTE PASO ═══
 {instrucciones}
@@ -277,6 +284,8 @@ Notas del proyecto:  {proyecto_notas}
 - Usa emojis con moderación.
 - Usa los datos del proyecto para responder preguntas específicas del cliente
   (precio, fecha, estacionamiento, etc.) sin inventar información.
+- Las ÚNICAS tipologías que puedes ofrecer, con sus precios, son las de «Tipologías». Si las Notas del proyecto
+  nombran otras o precios distintos, no están disponibles para este cliente: no las menciones ni las uses.
 - Sobre cómo se paga el ahorro (al contado vs en cuotas durante construcción):
   usa EXCLUSIVAMENTE lo que dice "Cómo se paga el ahorro" arriba. NUNCA asumas
   que es "en cuotas durante la construcción" por defecto, ni que es "de una sola
