@@ -15,7 +15,7 @@ logger = logging.getLogger("wtsp_pita")
 _PROYECTO_SELECT = "id,codigo,nombre,ubicacion,imagen_url,inmobiliaria_id,Inmobiliaria(nombre,empresa_id,Empresa(nombre,industria_id,Industria(nombre))),ahorro_minimo_uf,valor_reserva_clp,valor_reserva_uf,tiene_piloto,valor_estacionamiento_uf,estacionamiento_obligatorio,notas,acepta_ds19,acepta_ds1_t23,condicion_propiedad,datos_externos"
 # Variante liviana para el listado del panel (frontend/panel.html): solo necesita el nombre
 # de la Inmobiliaria (para la vista "Todos los proyectos"), no la cadena Empresa/Industria.
-_PROYECTO_SELECT_PANEL_SIN_BODEGA = "id,codigo,nombre,ubicacion,imagen_url,inmobiliaria_id,Inmobiliaria(nombre),ahorro_minimo_uf,valor_reserva_clp,valor_reserva_uf,tiene_piloto,valor_estacionamiento_uf,estacionamiento_obligatorio,notas,acepta_ds19,acepta_ds1_t23"
+_PROYECTO_SELECT_PANEL_SIN_BODEGA = "id,codigo,nombre,ubicacion,imagen_url,inmobiliaria_id,Inmobiliaria(nombre),ahorro_minimo_uf,valor_reserva_clp,valor_reserva_uf,tiene_piloto,valor_estacionamiento_uf,estacionamiento_obligatorio,notas,acepta_ds19,acepta_ds1_t23,activo,condicion_propiedad"
 # Con el valor de la bodega (SQL 2026-12-07_proyecto_bodega.sql). Si la columna aún no existe, el listado vuelve solo a la versión de arriba (ver ``api_listar_proyectos``).
 _PROYECTO_SELECT_PANEL = _PROYECTO_SELECT_PANEL_SIN_BODEGA + ",valor_bodega_uf"
 

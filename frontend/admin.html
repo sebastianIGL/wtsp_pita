@@ -110,6 +110,8 @@
   </style>
 <script src="/js/menu_lateral.js"></script>
 <script src="/js/ticketera.js"></script>
+<script src="/js/catalogo.js"></script>
+<link rel="stylesheet" href="/css/catalogo.css" />
 <link rel="stylesheet" href="/css/crm.css" />
 </head>
 <body class="min-h-screen font-sans">
@@ -280,28 +282,8 @@
 
   <!-- TAB: INMOBILIARIAS -->
   <div id="panel-inmobiliarias" class="hidden">
-    <div class="flex items-center justify-between mb-5">
-      <h2 class="text-xl font-semibold val-text">Inmobiliarias</h2>
-      <button onclick="cargarInmobiliariasTab()" class="text-sm sidebar-text hover:text-violet-400 transition flex items-center gap-1.5">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-        Actualizar
-      </button>
-    </div>
-    <div class="glass rounded-2xl overflow-hidden">
-      <table class="w-full text-sm">
-        <thead>
-          <tr class="thead-row text-xs uppercase tracking-wider border-b">
-            <th class="text-left px-5 py-3">Nombre</th>
-            <th class="text-left px-5 py-3">Empresa</th>
-            <th class="text-left px-5 py-3">Proyectos</th>
-            <th class="text-left px-5 py-3">Gestionar</th>
-          </tr>
-        </thead>
-        <tbody id="tablaInmobiliarias">
-          <tr><td colspan="4" class="text-center empty-text py-10">Cargando…</td></tr>
-        </tbody>
-      </table>
-    </div>
+    <!-- Inmobiliarias, proyectos, etapas y tipologías: ver /js/catalogo.js (único lugar donde se editan) -->
+    <div id="catalogo"></div>
   </div>
 
   <!-- TAB: LOGS CORREOS -->
@@ -959,6 +941,7 @@
     if (!['owner', 'administrador'].includes(_perfil.rol)) { window.location.href = '/'; return; }
     document.getElementById('adminNombre').textContent = _perfil.nombre || '';
     cargarUsuarios();
+    if (location.hash.startsWith('#inmobiliarias')) mostrarTab('inmobiliarias');        // al recargar, o al venir desde el Panel Comercial
     cargarKPIs();
     if (_perfil.rol === 'owner') {                       // la ticketera es solo del owner
       const t = document.getElementById('tab-tickets'); t.style.display = ''; t.classList.add('flex')
@@ -1021,7 +1004,8 @@
       btn.classList.toggle('sidebar-text', t !== tab);
       btn.classList.toggle('hover:text-violet-400', t !== tab);
     });
-    if (tab === 'inmobiliarias') cargarInmobiliariasTab();
+    if (tab === 'inmobiliarias') abrirCatalogo();
+    else if (location.hash.startsWith('#inmobiliarias')) history.replaceState(null, '', location.pathname);
     if (tab === 'logs') cargarLogs();
     if (tab === 'plantillas') cargarPlantillas();
     if (tab === 'logswa') cargarLogsWhatsapp();
@@ -1407,40 +1391,10 @@
   }
 
   // ── Inmobiliarias ─────────────────────────────────────────────────────────
-  async function cargarInmobiliariasTab() {
-    const tbody = document.getElementById('tablaInmobiliarias');
-    tbody.innerHTML = '<tr><td colspan="4" class="text-center empty-text py-10">Cargando…</td></tr>';
-    const [rInm, rProy] = await Promise.all([
-      fetch('/api/inmobiliarias', { headers: authHeaders() }),
-      fetch('/api/proyectos', { headers: authHeaders() }),
-    ]);
-    if (!rInm.ok) { toast('Error al cargar inmobiliarias: ' + await rInm.text(), 'error'); return; }
-    const inmobiliarias = await rInm.json();
-    const proyectos = rProy.ok ? await rProy.json() : [];
-    if (!inmobiliarias.length) {
-      tbody.innerHTML = '<tr><td colspan="4" class="text-center empty-text py-10">Sin inmobiliarias registradas</td></tr>';
-      return;
-    }
-    const conteoProyectos = {};
-    proyectos.forEach(p => { if (p.inmobiliaria_id) conteoProyectos[p.inmobiliaria_id] = (conteoProyectos[p.inmobiliaria_id] || 0) + 1; });
-    _ultimasInmobiliarias = inmobiliarias;
-    tbody.innerHTML = inmobiliarias.map(i => `
-      <tr class="trow border-b transition">
-        <td class="px-5 py-3 font-medium val-text">${esc(i.nombre)}</td>
-        <td class="px-5 py-3 sidebar-text">${esc((i.Empresa || {}).nombre || '—')}</td>
-        <td class="px-5 py-3 val-text">${conteoProyectos[i.id] || 0}</td>
-        <td class="px-5 py-3">
-          <button onclick="irAGestionarInmobiliaria(${i.empresa_id})"
-            class="text-violet-400 hover:text-violet-300 text-xs font-medium transition">Gestionar →</button>
-        </td>
-      </tr>`).join('');
-  }
-  let _ultimasInmobiliarias = [];
-  function irAGestionarInmobiliaria(empresaId) {
-    const match = _ultimasInmobiliarias.find(i => i.empresa_id === empresaId);
-    const nombre = (match && (match.Empresa || {}).nombre) || '';
-    sessionStorage.setItem('crm_empresa', JSON.stringify({ id: empresaId, nombre }));
-    window.location.href = '/panel';
+  // ── Inmobiliarias (catálogo): ver /js/catalogo.js ──
+  function abrirCatalogo() {
+    Catalogo.montar(document.getElementById('catalogo'), { token: () => _token, toast: (m, t) => toast(m, t === 'error' ? 'error' : 'ok') })
+    Catalogo.mostrar()
   }
 
   // ── Logs WhatsApp (envíos fallidos) ─────────────────────────────────────────

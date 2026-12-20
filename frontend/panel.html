@@ -102,13 +102,6 @@
       <div class="px-3 py-2 text-xs sidebar-text">Cargando…</div>
     </nav>
 
-    <div class="px-2.5 pb-2.5">
-      <button id="btn-nueva-empresa-sidebar" onclick="abrirModalEmpresa()" class="hidden w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium sidebar-text hover:text-violet-400 transition">
-        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-        Nueva empresa
-      </button>
-    </div>
-
     <div class="px-4 py-3 header-border border-t space-y-2.5">
       <a id="link-admin" href="/admin.html" class="hidden w-full text-xs px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-medium transition text-center block">Panel Admin</a>
       <div class="flex items-center justify-between gap-2">
@@ -135,66 +128,6 @@
   </section>
 </div>
 
-<!-- ═══════════════ MODAL: NUEVA EMPRESA ═══════════════ -->
-<div id="modal-empresa" class="hidden fixed inset-0 modal-bg flex items-center justify-center z-50 p-4">
-  <div class="glass rounded-2xl p-8 w-full max-w-md shadow-2xl">
-    <div class="flex items-center justify-between mb-5">
-      <h3 class="text-lg font-bold val-text">Nueva empresa</h3>
-      <button onclick="cerrarModalEmpresa()" class="sidebar-text hover:text-violet-400 transition">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-      </button>
-    </div>
-    <div class="space-y-4">
-      <div>
-        <label class="block text-xs font-medium sidebar-text mb-1.5">Nombre *</label>
-        <input id="emp-nombre" type="text" oninput="autoSlug()" placeholder="Ej: Inmobiliaria Los Andes" class="w-full rounded-lg px-3 py-2.5 text-sm" />
-      </div>
-      <div>
-        <label class="block text-xs font-medium sidebar-text mb-1.5">Slug (identificador único)</label>
-        <input id="emp-slug" type="text" oninput="this.dataset.tocado='true'" placeholder="inmobiliaria-los-andes" class="w-full rounded-lg px-3 py-2.5 text-sm" />
-      </div>
-      <div>
-        <label class="block text-xs font-medium sidebar-text mb-1.5">Industria</label>
-        <select id="emp-industria" class="w-full rounded-lg px-3 py-2.5 text-sm">
-          <option value="">Sin especificar</option>
-        </select>
-      </div>
-      <div class="flex gap-3">
-        <div>
-          <label class="block text-xs font-medium sidebar-text mb-1.5">Color</label>
-          <input id="emp-color" type="color" value="#7c3aed" class="w-14 h-10 rounded-lg cursor-pointer" style="background:transparent;border:1px solid #334155" />
-        </div>
-        <div class="flex-1">
-          <label class="block text-xs font-medium sidebar-text mb-1.5">Logo (URL, opcional)</label>
-          <input id="emp-logo" type="text" placeholder="https://…" class="w-full rounded-lg px-3 py-2.5 text-sm" />
-        </div>
-      </div>
-      <div id="emp-error" class="hidden text-sm text-red-400 bg-red-900/20 border border-red-800 rounded-lg px-3 py-2"></div>
-      <div class="flex gap-3 pt-1">
-        <button onclick="cerrarModalEmpresa()" class="flex-1 py-2.5 rounded-lg border cancel-btn text-sm font-medium transition">Cancelar</button>
-        <button id="btn-guardar-empresa" onclick="guardarEmpresa()" class="flex-1 py-2.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold transition">Crear empresa</button>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- ═══════════════ MODAL: CREAR/EDITAR INMOBILIARIA ═══════════════ -->
-<div id="modal-inmobiliaria" class="hidden fixed inset-0 modal-bg flex items-center justify-center z-50 p-4">
-  <div class="glass rounded-2xl p-8 w-full max-w-md shadow-2xl">
-    <h2 id="modal-inmobiliaria-titulo" class="text-lg font-bold val-text mb-6">Nueva inmobiliaria</h2>
-    <div class="space-y-4">
-      <div>
-        <label class="block text-xs sidebar-text mb-1.5">Nombre *</label>
-        <input id="f-nombre-inmobiliaria" type="text" placeholder="Ej: Inmobiliaria Central" class="w-full rounded-lg px-3 py-2 text-sm" />
-      </div>
-    </div>
-    <div class="flex gap-3 mt-6">
-      <button onclick="cerrarModalInmobiliaria()" class="flex-1 py-2.5 rounded-lg border cancel-btn text-sm font-medium transition">Cancelar</button>
-      <button onclick="guardarInmobiliaria()" id="btn-guardar-inmobiliaria" class="flex-1 py-2.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold transition">Guardar</button>
-    </div>
-  </div>
-</div>
-
 <!-- ═══════════════ LIGHTBOX imagen de proyecto ═══════════════ -->
 <div id="lightbox" class="hidden fixed inset-0 z-[200] flex items-center justify-center p-4"
   style="background:rgba(0,0,0,0.88);backdrop-filter:blur(8px)" onclick="cerrarLightbox()">
@@ -202,285 +135,6 @@
   <div onclick="event.stopPropagation()" class="relative max-w-4xl w-full">
     <img id="lightbox-img" src="" alt="" class="w-full max-h-[80vh] object-contain rounded-2xl shadow-2xl" style="box-shadow:0 0 60px rgba(124,58,237,0.3)" />
     <p id="lightbox-nombre" class="text-center text-white/80 text-sm mt-4 font-medium"></p>
-  </div>
-</div>
-
-<!-- ═══════════════ MODAL CREAR/EDITAR PROYECTO ═══════════════ -->
-<div id="modal-proyecto" class="hidden fixed inset-0 modal-bg flex items-center justify-center z-50 p-4">
-  <div class="glass rounded-2xl w-full max-w-2xl shadow-2xl flex flex-col" style="max-height:92vh">
-    <div class="px-8 pt-7 pb-0 flex items-center justify-between">
-      <h2 id="modal-proyecto-titulo" class="text-lg font-bold val-text">Nuevo proyecto</h2>
-      <button onclick="cerrarModalProyecto()" class="sidebar-text hover:val-text transition text-xl leading-none">✕</button>
-    </div>
-    <div class="flex px-8 mt-4 border-b" style="border-color:rgba(255,255,255,0.08)">
-      <button id="tab-btn-1" onclick="irTab(1)" class="py-2.5 px-4 text-sm font-medium border-b-2 border-violet-500 text-violet-400 -mb-px transition">Datos del proyecto</button>
-      <button id="tab-btn-2" onclick="irTab(2)" disabled class="py-2.5 px-4 text-sm font-medium border-b-2 border-transparent sidebar-text -mb-px transition" style="opacity:0.4;cursor:not-allowed">Tipologías y Etapas</button>
-    </div>
-
-    <div id="tab-1" class="overflow-y-auto px-8 py-6 space-y-6 flex-1">
-      <div>
-        <p class="text-xs font-semibold uppercase tracking-wider sidebar-text mb-3">Básico</p>
-        <div class="grid grid-cols-2 gap-4">
-          <div class="col-span-2">
-            <label class="block text-xs sidebar-text mb-1.5">Nombre *</label>
-            <input id="f-nombre-proyecto" type="text" placeholder="Ej: Torre Central" class="w-full rounded-lg px-3 py-2 text-sm" />
-          </div>
-          <div>
-            <label class="block text-xs sidebar-text mb-1.5">Código *</label>
-            <input id="f-codigo" type="text" placeholder="torre-central" class="w-full rounded-lg px-3 py-2 text-sm font-mono" />
-          </div>
-          <div>
-            <label class="block text-xs sidebar-text mb-1.5">Ubicación</label>
-            <input id="f-ubicacion" type="text" placeholder="Ej: Santiago, RM" class="w-full rounded-lg px-3 py-2 text-sm" />
-          </div>
-        </div>
-      </div>
-
-      <div id="seccion-imagen" class="hidden">
-        <p class="text-xs font-semibold uppercase tracking-wider sidebar-text mb-3">Imagen del proyecto</p>
-        <div class="flex items-start gap-4">
-          <div id="img-preview-wrap" class="hidden w-24 h-24 rounded-xl overflow-hidden flex-shrink-0 border" style="border-color:rgba(255,255,255,0.12)">
-            <img id="img-preview" src="" class="w-full h-full object-cover" />
-          </div>
-          <div class="flex-1">
-            <label class="block text-xs sidebar-text mb-1.5">Subir imagen (JPG, PNG, WebP · máx. 3MB)</label>
-            <input id="f-imagen" type="file" accept="image/*" onchange="previsualizarImagen(this)"
-              class="w-full text-sm file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-medium file:bg-violet-600 file:text-white hover:file:bg-violet-500 sidebar-text" />
-            <p id="img-estado" class="text-xs sidebar-text mt-1"></p>
-          </div>
-        </div>
-      </div>
-
-      <div>
-        <p class="text-xs font-semibold uppercase tracking-wider sidebar-text mb-3">Financiero</p>
-        <div class="grid grid-cols-2 gap-4">
-          <div>
-            <label class="block text-xs sidebar-text mb-1.5">Ahorro mínimo (UF)</label>
-            <input id="f-ahorro-minimo" type="number" step="0.1" min="0" placeholder="50" class="w-full rounded-lg px-3 py-2 text-sm" />
-          </div>
-          <div>
-            <label class="block text-xs sidebar-text mb-1.5">Valor reserva (CLP)</label>
-            <input id="f-reserva-clp" type="number" step="1000" min="0" placeholder="500000" class="w-full rounded-lg px-3 py-2 text-sm" />
-          </div>
-          <div>
-            <label class="block text-xs sidebar-text mb-1.5">Valor reserva (UF)</label>
-            <input id="f-reserva-uf" type="number" step="0.1" min="0" placeholder="20" class="w-full rounded-lg px-3 py-2 text-sm" />
-          </div>
-        </div>
-      </div>
-
-      <div>
-        <p class="text-xs font-semibold uppercase tracking-wider sidebar-text mb-3">Características</p>
-        <div class="grid grid-cols-2 gap-4">
-          <div>
-            <label class="block text-xs sidebar-text mb-1.5">Valor estacionamiento (UF)</label>
-            <input id="f-estac-uf" type="number" step="0.1" min="0" placeholder="Ej: 15" class="w-full rounded-lg px-3 py-2 text-sm" />
-          </div>
-          <div id="wrap-bodega-uf" class="hidden">
-            <label class="block text-xs sidebar-text mb-1.5" for="f-bodega-uf">Valor bodega (UF)</label>
-            <input id="f-bodega-uf" type="number" step="0.1" min="0" placeholder="Vacío = sin bodega" class="w-full rounded-lg px-3 py-2 text-sm" />
-          </div>
-          <div class="flex items-center gap-6 pt-5">
-            <label class="flex items-center gap-2 cursor-pointer select-none">
-              <input id="f-tiene-piloto" type="checkbox" class="w-4 h-4 accent-violet-500 rounded" />
-              <span class="text-sm val-text">Sala piloto</span>
-            </label>
-            <label class="flex items-center gap-2 cursor-pointer select-none">
-              <input id="f-estac-obligatorio" type="checkbox" class="w-4 h-4 accent-violet-500 rounded" />
-              <span class="text-sm val-text">Estac. obligatorio</span>
-            </label>
-          </div>
-        </div>
-      </div>
-
-      <div>
-        <p class="text-xs font-semibold uppercase tracking-wider sidebar-text mb-3">Subsidios</p>
-        <div class="space-y-3">
-          <div class="flex items-center gap-6 flex-wrap">
-            <label class="flex items-center gap-2 cursor-pointer select-none">
-              <input id="f-acepta-ds19" type="checkbox" class="w-4 h-4 accent-violet-500 rounded" />
-              <span class="text-sm val-text">Acepta DS19</span>
-            </label>
-            <label class="flex items-center gap-2 cursor-pointer select-none">
-              <input id="f-acepta-ds1t23" type="checkbox" class="w-4 h-4 accent-violet-500 rounded" />
-              <span class="text-sm val-text">Acepta DS1 Tramo 2 y 3</span>
-            </label>
-          </div>
-          <p class="text-xs sidebar-text">El monto del subsidio se configura en cada tipología.</p>
-        </div>
-      </div>
-
-      <div>
-        <p class="text-xs font-semibold uppercase tracking-wider sidebar-text mb-3">Notas internas</p>
-        <textarea id="f-notas" rows="3" placeholder="Información relevante para el equipo y el bot..." class="w-full rounded-lg px-3 py-2 text-sm resize-none"></textarea>
-      </div>
-    </div><!-- /tab-1 -->
-
-    <div id="tab-2" class="hidden overflow-y-auto px-8 py-6 flex-1">
-      <div id="tab2-wizard" class="hidden space-y-6">
-        <div>
-          <div class="flex items-center justify-between mb-3">
-            <p class="text-xs font-semibold uppercase tracking-wider sidebar-text">A · Tipologías del proyecto</p>
-            <label class="flex items-center gap-2 text-xs cursor-pointer select-none">
-              <input id="wiz-unica" type="checkbox" checked onchange="wizToggleTipUnica()" class="w-3.5 h-3.5 accent-violet-500" />
-              <span class="sidebar-text">Única tipología</span>
-            </label>
-          </div>
-          <div id="wiz-tips" class="space-y-3"></div>
-          <button id="wiz-btn-add-tip" onclick="wizAddTip()"
-            class="hidden mt-2 text-xs px-3 py-1.5 rounded-lg sidebar-text hover:text-violet-400 transition" style="border:1px dashed currentColor">+ Agregar tipología</button>
-        </div>
-        <div class="border-t" style="border-color:rgba(255,255,255,0.08)"></div>
-        <div>
-          <p class="text-xs font-semibold uppercase tracking-wider sidebar-text mb-3">B · Etapas de entrega</p>
-          <div id="wiz-etapas" class="space-y-4"></div>
-          <button onclick="wizAddEtapa()"
-            class="mt-3 text-xs px-3 py-1.5 rounded-lg sidebar-text hover:text-slate-300 transition" style="border:1px dashed currentColor">+ Nueva etapa</button>
-        </div>
-      </div>
-
-      <div id="tab2-mgmt" class="hidden space-y-4">
-        <div>
-          <div class="flex items-center justify-between mb-3">
-            <p class="text-xs font-semibold uppercase tracking-wider sidebar-text">Tipologías</p>
-            <button onclick="abrirModalTipologia()" class="text-xs px-3 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-medium transition">+ Tipología</button>
-          </div>
-          <div id="lista-tipologias" class="space-y-2"><p class="text-xs sidebar-text italic">Cargando…</p></div>
-        </div>
-        <div class="border-t pt-4" style="border-color:rgba(255,255,255,0.08)">
-          <div class="flex items-center justify-between mb-2">
-            <p class="text-xs font-semibold uppercase tracking-wider sidebar-text">Etapas del proyecto</p>
-            <button onclick="abrirModalEtapa()" class="text-xs px-3 py-1 rounded-lg bg-slate-600 hover:bg-slate-500 text-white font-medium transition">+ Etapa</button>
-          </div>
-          <div id="lista-etapas" class="space-y-1.5"><p class="text-xs sidebar-text italic">Cargando…</p></div>
-        </div>
-      </div>
-    </div><!-- /tab-2 -->
-
-    <div class="px-8 py-5 border-t flex gap-3 items-center" style="border-color:rgba(255,255,255,0.08)">
-      <button onclick="cerrarModalProyecto()" class="py-2.5 px-5 rounded-lg border cancel-btn text-sm font-medium transition">Cancelar</button>
-      <button id="btn-siguiente" onclick="guardarYIrTab2()" class="hidden flex-1 py-2.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold transition">Guardar y configurar →</button>
-      <button id="btn-guardar-proyecto" onclick="guardarProyecto()" class="hidden flex-1 py-2.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold transition">Guardar</button>
-      <button id="btn-volver-t2" onclick="irTab(1)" class="hidden py-2.5 px-4 rounded-lg border cancel-btn text-sm font-medium transition">← Datos</button>
-      <button id="btn-guardar-wiz" onclick="guardarWizard()" class="hidden flex-1 py-2.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold transition">Finalizar →</button>
-    </div>
-  </div>
-</div>
-
-<!-- ═══════════════ MODAL TIPOLOGÍA ═══════════════ -->
-<div id="modal-tipologia" class="hidden fixed inset-0 modal-bg flex items-center justify-center z-[60] p-4">
-  <div class="glass rounded-2xl w-full max-w-lg shadow-2xl flex flex-col" style="max-height:90vh">
-    <div class="px-6 pt-6 pb-4 flex items-center justify-between border-b" style="border-color:rgba(255,255,255,0.08)">
-      <h3 id="modal-tip-titulo" class="text-base font-bold val-text">Nueva tipología</h3>
-      <button onclick="cerrarModalTipologia()" class="sidebar-text hover:val-text transition text-xl leading-none">✕</button>
-    </div>
-    <div class="overflow-y-auto px-6 py-5 space-y-4 flex-1">
-      <div class="grid grid-cols-2 gap-4">
-        <div class="col-span-2">
-          <label class="block text-xs sidebar-text mb-1.5">Nombre *</label>
-          <input id="tip-nombre" type="text" placeholder="Ej: 2D/1B" class="w-full rounded-lg px-3 py-2 text-sm" />
-        </div>
-        <div><label class="block text-xs sidebar-text mb-1.5">Dormitorios</label><input id="tip-dormitorios" type="number" min="0" placeholder="2" class="w-full rounded-lg px-3 py-2 text-sm" /></div>
-        <div><label class="block text-xs sidebar-text mb-1.5">Baños</label><input id="tip-banos" type="number" min="0" placeholder="1" class="w-full rounded-lg px-3 py-2 text-sm" /></div>
-        <div><label class="block text-xs sidebar-text mb-1.5">Superficie útil (m²)</label><input id="tip-superficie" type="number" step="0.01" min="0" placeholder="42.5" class="w-full rounded-lg px-3 py-2 text-sm" /></div>
-        <div><label class="block text-xs sidebar-text mb-1.5">Terreno (m²)</label><input id="tip-terreno" type="number" step="0.01" min="0" placeholder="Ej: 60" class="w-full rounded-lg px-3 py-2 text-sm" /></div>
-        <div><label class="block text-xs sidebar-text mb-1.5">Valor propiedad (UF)</label><input id="tip-precio-desde" type="number" step="0.1" min="0" placeholder="1200" class="w-full rounded-lg px-3 py-2 text-sm" /></div>
-        <div><label class="block text-xs sidebar-text mb-1.5">Monto subsidio (UF)</label><input id="tip-precio-hasta" type="number" step="0.1" min="0" placeholder="700" class="w-full rounded-lg px-3 py-2 text-sm" /></div>
-        <div>
-          <label class="block text-xs sidebar-text mb-1.5">Tipo subsidio</label>
-          <select id="tip-tipo-subsidio" class="w-full rounded-lg px-3 py-2 text-sm">
-            <option value="ninguno">Sin especificar</option>
-            <option value="ds19">DS19</option>
-            <option value="ds1_t23">DS1 T23</option>
-            <option value="ambos">DS19 + DS1 T23</option>
-          </select>
-        </div>
-        <div>
-          <label class="block text-xs sidebar-text mb-1.5">Estado</label>
-          <select id="tip-estado" class="w-full rounded-lg px-3 py-2 text-sm">
-            <option value="activo">Activo</option>
-            <option value="agotado">Agotado</option>
-            <option value="inactivo">Inactivo</option>
-          </select>
-        </div>
-        <div>
-          <label class="block text-xs sidebar-text mb-1.5">Cuotas de ahorro</label>
-          <input id="tip-cuotas-ahorro" type="number" min="0" placeholder="1" class="w-full rounded-lg px-3 py-2 text-sm" />
-          <p class="text-xs mt-1 sub-text">0 = regalo · 1 = pago único · +1 = nº de cuotas</p>
-        </div>
-      </div>
-    </div>
-    <div class="px-6 py-4 flex gap-3 border-t" style="border-color:rgba(255,255,255,0.08)">
-      <button onclick="cerrarModalTipologia()" class="flex-1 py-2.5 rounded-lg border cancel-btn text-sm font-medium transition">Cancelar</button>
-      <button onclick="guardarTipologia()" id="btn-guardar-tip" class="flex-1 py-2.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold transition">Guardar</button>
-    </div>
-  </div>
-</div>
-
-<!-- ═══════════════ MODAL ETAPA ═══════════════ -->
-<div id="modal-etapa" class="hidden fixed inset-0 modal-bg flex items-center justify-center z-[60] p-4">
-  <div class="glass rounded-2xl w-full max-w-md shadow-2xl flex flex-col" style="max-height:90vh">
-    <div class="px-6 pt-6 pb-4 flex items-center justify-between border-b flex-shrink-0" style="border-color:rgba(255,255,255,0.08)">
-      <h3 id="modal-etapa-titulo" class="text-base font-bold val-text">Nueva etapa</h3>
-      <button onclick="cerrarModalEtapa()" class="sidebar-text hover:val-text transition text-xl leading-none">✕</button>
-    </div>
-    <div class="overflow-y-auto flex-1 px-6 py-5 space-y-4">
-      <div><label class="block text-xs sidebar-text mb-1.5">Nombre *</label><input id="eta-nombre" type="text" placeholder="Ej: Etapa 1" class="w-full rounded-lg px-3 py-2 text-sm" /></div>
-      <div>
-        <label class="block text-xs sidebar-text mb-1.5">Tipo de entrega</label>
-        <select id="eta-estado" onchange="onEtaEstadoChange()" class="w-full rounded-lg px-3 py-2 text-sm">
-          <option value="entrega_futura">Futura</option>
-          <option value="entrega_inmediata">Inmediata</option>
-        </select>
-      </div>
-      <div id="eta-modo-wrap" class="hidden">
-        <label class="block text-xs sidebar-text mb-1.5">Modalidad de ahorro</label>
-        <div class="flex gap-5">
-          <label class="flex items-center gap-2 text-sm cursor-pointer select-none">
-            <input type="radio" name="eta-modo" value="unico" id="eta-modo-unico" checked onchange="onEtaModoChange()" class="accent-violet-500" />
-            <span class="val-text">Pago único</span>
-          </label>
-          <label class="flex items-center gap-2 text-sm cursor-pointer select-none">
-            <input type="radio" name="eta-modo" value="cuotas" id="eta-modo-cuotas" onchange="onEtaModoChange()" class="accent-violet-500" />
-            <span class="val-text">En cuotas</span>
-          </label>
-        </div>
-        <div id="eta-ncuotas-wrap" class="hidden mt-2">
-          <label class="block text-xs sidebar-text mb-1.5">N° de cuotas</label>
-          <input id="eta-num-cuotas" type="number" min="2" placeholder="Ej: 12" class="w-full rounded-lg px-3 py-2 text-sm" />
-        </div>
-      </div>
-      <div><label class="block text-xs sidebar-text mb-1.5">Fecha de entrega</label><input id="eta-fecha" type="date" class="w-full rounded-lg px-3 py-2 text-sm" /></div>
-      <div id="eta-tip-seccion" class="hidden pt-2 border-t" style="border-color:rgba(255,255,255,0.08)">
-        <div class="flex items-center justify-between mb-2">
-          <p class="text-xs font-semibold uppercase tracking-wider sidebar-text">Tipologías en esta etapa</p>
-          <button onclick="abrirModalAsignarTipologia()" class="text-xs px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-medium transition">+ Asignar</button>
-        </div>
-        <div id="eta-tip-lista" class="space-y-1.5"><p class="text-xs sidebar-text italic">Cargando…</p></div>
-      </div>
-    </div>
-    <div class="px-6 py-4 flex gap-3 border-t flex-shrink-0" style="border-color:rgba(255,255,255,0.08)">
-      <button onclick="cerrarModalEtapa()" class="flex-1 py-2.5 rounded-lg border cancel-btn text-sm font-medium transition">Cerrar</button>
-      <button onclick="guardarEtapa()" id="btn-guardar-eta" class="flex-1 py-2.5 rounded-lg bg-slate-600 hover:bg-slate-500 text-white text-sm font-semibold transition">Guardar</button>
-    </div>
-  </div>
-</div>
-
-<!-- ═══════════════ MODAL ASIGNAR TIPOLOGÍA A ETAPA ═══════════════ -->
-<div id="modal-asignar-tipologia" class="hidden fixed inset-0 modal-bg flex items-center justify-center z-[70] p-4">
-  <div class="glass rounded-2xl w-full max-w-sm shadow-2xl flex flex-col" style="max-height:85vh">
-    <div class="px-6 pt-6 pb-4 flex items-center justify-between border-b flex-shrink-0" style="border-color:rgba(255,255,255,0.08)">
-      <div>
-        <h3 class="text-base font-bold val-text">Stock por tipología</h3>
-        <p class="text-xs sidebar-text mt-0.5">Stock 0 = sin asignar</p>
-      </div>
-      <button onclick="cerrarModalAsignarTipologia()" class="sidebar-text hover:val-text transition text-xl leading-none">✕</button>
-    </div>
-    <div id="asgn-tip-lista" class="overflow-y-auto px-6 py-4 space-y-3 flex-1"></div>
-    <div class="px-6 py-4 flex gap-3 border-t flex-shrink-0" style="border-color:rgba(255,255,255,0.08)">
-      <button onclick="cerrarModalAsignarTipologia()" class="flex-1 py-2.5 rounded-lg border cancel-btn text-sm font-medium transition">Cancelar</button>
-      <button onclick="guardarAsignacionTipologia()" id="btn-guardar-asgn-tip" class="flex-1 py-2.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold transition">Guardar</button>
-    </div>
   </div>
 </div>
 
@@ -564,7 +218,6 @@
 
     document.getElementById('nombreUsuario').textContent = _perfil.nombre || _perfil.correo || ''
     if (_esAdmin) document.getElementById('link-admin').classList.remove('hidden')
-    if (_esAdmin) document.getElementById('btn-nueva-empresa-sidebar').classList.remove('hidden')
 
     // Retomar selección previa desde sessionStorage (F5, o entrada vía admin.html)
     const empresaRaw = sessionStorage.getItem('crm_empresa')
@@ -650,13 +303,6 @@
       hijos = `<div class="ml-3 pl-3 border-l header-border space-y-0.5 py-1">${listaHijos}</div>`
     }
 
-    const btnCrearIcono = (_esAdmin && expandido) ? `
-      <button onclick='event.stopPropagation();seleccionarEmpresaNodo(${esc(JSON.stringify(emp))}, true).then(abrirModalInmobiliaria)'
-        title="Crear inmobiliaria"
-        class="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center sidebar-text hover:text-violet-400 hover:bg-violet-500/10 transition">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-      </button>` : ''
-
     return `
       <div>
         <div class="flex items-center gap-1">
@@ -668,7 +314,6 @@
             <span class="w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-bold text-white shrink-0" style="background:${color}">${emp.logo_url ? `<img src="${esc(emp.logo_url)}" class="w-full h-full object-cover rounded-md"/>` : iniciales(emp.nombre)}</span>
             <span class="truncate">${esc(emp.nombre)}</span>
           </button>
-          ${btnCrearIcono}
         </div>
         ${hijos}
       </div>`
@@ -679,33 +324,13 @@
     const key = esTodos ? 'TODOS' : inm.id
     const activo = _inmobiliariaSel && (esTodos ? _inmobiliariaSel._todos : String(_inmobiliariaSel.id) === String(inm.id))
 
-    const acciones = (_esAdmin && !esTodos) ? `
-      <button onclick='event.stopPropagation();crearProyectoDesdeArbol(${esc(JSON.stringify(emp))}, ${esc(JSON.stringify(inm))})'
-        title="Crear proyecto"
-        class="shrink-0 w-6 h-6 rounded-md flex items-center justify-center sidebar-text hover:text-violet-400 hover:bg-violet-500/10 transition">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-      </button>
-      <button onclick='event.stopPropagation();editarInmobiliariaDesdeArbol(${esc(JSON.stringify(emp))}, ${esc(JSON.stringify(inm))})'
-        title="Editar inmobiliaria"
-        class="shrink-0 w-6 h-6 rounded-md flex items-center justify-center sidebar-text hover:text-violet-400 hover:bg-violet-500/10 transition">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
-      </button>` : ''
-
     return `
       <div class="flex items-center gap-0.5">
         <button onclick='event.stopPropagation();seleccionarInmobiliariaNodo(${esc(JSON.stringify(emp))}, ${esc(JSON.stringify(inm))}, true)'
           class="arbol-nodo flex-1 min-w-0 text-left px-2.5 py-1.5 rounded-lg text-xs font-medium transition truncate ${activo ? 'bg-violet-600 text-white' : (esTodos ? 'text-emerald-400 hover:text-emerald-300' : 'sidebar-text hover:text-violet-400')}">
           ${esTodos ? '★ ' : ''}${esc(inm.nombre)}
         </button>
-        ${acciones}
       </div>`
-  }
-
-  function crearProyectoDesdeArbol(emp, inm) {
-    seleccionarInmobiliariaNodo(emp, inm, true).then(abrirModalProyecto)
-  }
-  function editarInmobiliariaDesdeArbol(emp, inm) {
-    seleccionarInmobiliariaNodo(emp, inm, true).then(() => editarInmobiliaria(inm))
   }
 
   // ═══════════════════════════ ÁRBOL — interacción ═══════════════════════════
@@ -761,7 +386,6 @@
       try {
         const qs = inm._todos ? `empresa_id=${emp.id}` : `inmobiliaria_id=${inm.id}`
         _proyectosByInmobiliaria[cacheKey] = await api('GET', `/api/proyectos?${qs}`)
-        if (_proyectosByInmobiliaria[cacheKey].some(x => 'valor_bodega_uf' in x)) _bodegaEnBase = true          // la base ya tiene la columna de la bodega
       } catch (e) {
         _proyectosByInmobiliaria[cacheKey] = []
         toast('Error al cargar proyectos: ' + e.message, 'error')
@@ -806,14 +430,12 @@
               <span class="text-xs uppercase tracking-wide font-semibold px-3 py-1 rounded-full text-violet-400" style="background:rgba(124,58,237,0.15)">Entrar →</span>
             </button>`
         }).join('')}
-        ${_esAdmin ? `
-          <button onclick="abrirModalEmpresa()" class="empresa-card glass rounded-2xl p-6 flex flex-col items-center justify-center gap-3 text-center" style="border-style:dashed">
-            <div class="w-14 h-14 rounded-xl flex items-center justify-center border-2 border-dashed sidebar-text">
-              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-            </div>
-            <p class="font-semibold sidebar-text">Nueva empresa</p>
-          </button>` : ''}
       </div>`
+  }
+
+  // Inmobiliarias, proyectos, etapas y tipologías se editan SOLO en Administración (/js/catalogo.js): aquí se trabaja con los clientes.
+  function _enlaceEditar() {
+    return _esAdmin ? '<a href="/admin.html#inmobiliarias" class="text-xs px-4 py-2 rounded-lg glass sidebar-text hover:text-violet-400 transition">Editar en Administración →</a>' : ''
   }
 
   // ── Panel: Inmobiliarias de la empresa seleccionada ──────────────────────
@@ -828,17 +450,11 @@
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
         Cargar base
       </button>` : ''
-    const btnCrear = _esAdmin ? `
-      <button id="btn-crear-inm" onclick="abrirModalInmobiliaria()" class="text-xs px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-semibold transition flex items-center gap-1.5">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-        Crear inmobiliaria
-      </button>` : ''
-
     cont.innerHTML = `
       <div class="glass rounded-2xl overflow-hidden">
         <div class="px-6 py-4 border-b thead-row flex items-center justify-between">
           <p id="contador-inmobiliarias" class="text-xs sidebar-text">—</p>
-          <div class="flex items-center gap-2">${btnCargarBase}${btnCrear}</div>
+          <div class="flex items-center gap-2">${_enlaceEditar()}${btnCargarBase}</div>
         </div>
         <table class="w-full text-sm">
           <thead><tr class="thead-row border-b"><th class="px-6 py-3 text-left font-medium">Nombre</th><th class="px-6 py-3 text-right font-medium">Acciones</th></tr></thead>
@@ -871,7 +487,7 @@
       </tr>` : ''
 
     if (!rows.length) {
-      tbody.innerHTML = filaTodos + `<tr><td colspan="2" class="px-6 py-12 text-center empty-text">No hay inmobiliarias. Crea la primera.</td></tr>`
+      tbody.innerHTML = filaTodos + `<tr><td colspan="2" class="px-6 py-12 text-center empty-text">No hay inmobiliarias todavía.</td></tr>`
       return
     }
     tbody.innerHTML = filaTodos + rows.map(r => `
@@ -879,7 +495,6 @@
         <td class="px-6 py-4 font-medium val-text">${esc(r.nombre)}</td>
         <td class="px-6 py-4 text-right">
           <div class="flex items-center justify-end gap-2">
-            ${_esAdmin ? `<button onclick='editarInmobiliaria(${esc(JSON.stringify(r))})' class="text-xs px-3 py-1.5 rounded-lg glass sidebar-text hover:text-violet-400 transition">Editar</button>` : ''}
             <button onclick='seleccionarInmobiliariaNodo(${esc(JSON.stringify(_empresaSel))}, ${esc(JSON.stringify(r))}, true)' class="text-xs px-4 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-medium transition">Ingresar →</button>
           </div>
         </td>
@@ -896,11 +511,6 @@
     const proys = _proyectosByInmobiliaria[proyectosCacheKey()]
     const cont = document.getElementById('contenido-panel')
 
-    const btnCrear = (_esAdmin && !esTodos) ? `
-      <button id="btn-crear-proyecto" onclick="abrirModalProyecto()" class="text-xs px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-semibold transition flex items-center gap-1.5">
-        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-        Crear proyecto
-      </button>` : ''
     const btnCargarBaseProy = _esAdmin ? `
       <button id="btn-cargar-base-proy" onclick="abrirModalImport()" class="text-xs px-4 py-2 rounded-lg glass sidebar-text hover:text-violet-400 transition flex items-center gap-1.5 border border-transparent hover:border-violet-500/30">
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
@@ -911,7 +521,7 @@
       <div class="glass rounded-2xl overflow-hidden">
         <div class="px-6 py-4 border-b thead-row flex items-center justify-between">
           <p id="contador-proyectos" class="text-xs sidebar-text">—</p>
-          <div class="flex items-center gap-2">${btnCargarBaseProy}${btnCrear}</div>
+          <div class="flex items-center gap-2">${_enlaceEditar()}${btnCargarBaseProy}</div>
         </div>
         <table class="w-full text-sm">
           <thead>
@@ -959,7 +569,6 @@
         ${esTodos ? `<td class="px-6 py-4 text-xs sidebar-text">${esc(r.Inmobiliaria?.nombre || '—')}</td>` : ''}
         <td class="px-6 py-4 text-right">
           <div class="flex items-center justify-end gap-2">
-            ${_esAdmin && !esTodos ? `<button onclick='editarProyecto(${esc(JSON.stringify(r))})' class="text-xs px-3 py-1.5 rounded-lg glass sidebar-text hover:text-violet-400 transition">Editar</button>` : ''}
             <button onclick='irAClientesDeProyecto(${esc(JSON.stringify(r))})' class="text-xs px-4 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-medium transition">Ingresar →</button>
           </div>
         </td>
@@ -1039,100 +648,6 @@
     mostrarMarco({ url: '/index.html?embed=1' + (['tabla', 'pipeline', 'original'].includes(vista) ? `&vista=${vista}` : ''), titulo: 'Todos los clientes', atajo: 'todos' })
   }
 
-  // ═══════════════════════════ EMPRESA — crear (admin/owner) ═══════════════════════════
-  let _industrias = []
-
-  async function abrirModalEmpresa() {
-    document.getElementById('emp-nombre').value = ''
-    document.getElementById('emp-slug').value = ''
-    document.getElementById('emp-slug').dataset.tocado = 'false'
-    document.getElementById('emp-color').value = '#7c3aed'
-    document.getElementById('emp-logo').value = ''
-    document.getElementById('emp-error').classList.add('hidden')
-    document.getElementById('modal-empresa').classList.remove('hidden')
-    if (!_industrias.length) {
-      try { _industrias = await api('GET', '/api/industrias') } catch (_) { _industrias = [] }
-    }
-    const sel = document.getElementById('emp-industria')
-    sel.innerHTML = '<option value="">Sin especificar</option>' + _industrias.map(i => `<option value="${i.id}">${esc(i.nombre)}</option>`).join('')
-  }
-  function cerrarModalEmpresa() { document.getElementById('modal-empresa').classList.add('hidden') }
-  function autoSlug() {
-    const slugEl = document.getElementById('emp-slug')
-    if (slugEl.dataset.tocado === 'true') return
-    const nombre = document.getElementById('emp-nombre').value
-    slugEl.value = nombre.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase()
-  }
-  async function guardarEmpresa() {
-    const nombre = document.getElementById('emp-nombre').value.trim()
-    const errEl = document.getElementById('emp-error')
-    if (!nombre) { errEl.textContent = 'El nombre es obligatorio'; errEl.classList.remove('hidden'); return }
-    const btn = document.getElementById('btn-guardar-empresa')
-    btn.disabled = true; btn.textContent = 'Creando…'
-    const payload = {
-      nombre,
-      slug: document.getElementById('emp-slug').value.trim(),
-      industria_id: document.getElementById('emp-industria').value || null,
-      color_marca: document.getElementById('emp-color').value,
-      logo_url: document.getElementById('emp-logo').value.trim(),
-    }
-    try {
-      const nueva = await api('POST', '/api/empresas', payload)
-      _empresas.push(nueva)
-      cerrarModalEmpresa()
-      toast('Empresa creada')
-      renderArbol()
-      if (!_empresaSel) renderPanelDefault()
-    } catch (e) {
-      errEl.textContent = e.message; errEl.classList.remove('hidden')
-    } finally {
-      btn.disabled = false; btn.textContent = 'Crear empresa'
-    }
-  }
-
-  // ═══════════════════════════ INMOBILIARIA — CRUD ═══════════════════════════
-  let _editandoInmId = null
-  function abrirModalInmobiliaria() {
-    _editandoInmId = null
-    document.getElementById('modal-inmobiliaria-titulo').textContent = 'Nueva inmobiliaria'
-    document.getElementById('f-nombre-inmobiliaria').value = ''
-    document.getElementById('modal-inmobiliaria').classList.remove('hidden')
-    setTimeout(() => document.getElementById('f-nombre-inmobiliaria').focus(), 50)
-  }
-  function editarInmobiliaria(row) {
-    _editandoInmId = row.id
-    document.getElementById('modal-inmobiliaria-titulo').textContent = 'Editar inmobiliaria'
-    document.getElementById('f-nombre-inmobiliaria').value = row.nombre
-    document.getElementById('modal-inmobiliaria').classList.remove('hidden')
-    setTimeout(() => document.getElementById('f-nombre-inmobiliaria').focus(), 50)
-  }
-  function cerrarModalInmobiliaria() {
-    document.getElementById('modal-inmobiliaria').classList.add('hidden')
-    _editandoInmId = null
-  }
-  async function guardarInmobiliaria() {
-    const nombre = document.getElementById('f-nombre-inmobiliaria').value.trim()
-    if (!nombre) { toast('El nombre es obligatorio', 'error'); return }
-    const btn = document.getElementById('btn-guardar-inmobiliaria')
-    btn.disabled = true; btn.textContent = 'Guardando…'
-    try {
-      if (_editandoInmId) {
-        await api('PATCH', `/api/inmobiliarias/${_editandoInmId}`, { nombre })
-        toast('Inmobiliaria actualizada')
-      } else {
-        await api('POST', '/api/inmobiliarias', { nombre, empresa_id: _empresaSel.id })
-        toast('Inmobiliaria creada')
-      }
-      cerrarModalInmobiliaria()
-      delete _inmobiliariasByEmpresa[_empresaSel.id]
-      await seleccionarEmpresaNodo(_empresaSel, true)
-    } catch (e) {
-      toast(e.message, 'error')
-    } finally {
-      btn.disabled = false; btn.textContent = 'Guardar'
-    }
-  }
-
   // ═══════════════════════════ CARGAR BASE DE CLIENTES ═══════════════════════════
   // La ventana es la misma del CRM (/js/carga_clientes.js): revisa el archivo antes de cargar, recomienda cómo repartirlo entre ejecutivos y carga con avance en vivo.
   function abrirModalImport() {
@@ -1146,112 +661,7 @@
     })
   }
 
-  // ═══════════════════════════ PROYECTO — CRUD + imagen ═══════════════════════════
-  let _editandoProyId = null
-  let _imagenUrlActual = null
-  let _bodegaEnBase = false
-
-  function _resetModalProyecto() {
-    ['f-nombre-proyecto','f-codigo','f-ubicacion','f-ahorro-minimo','f-reserva-clp','f-reserva-uf','f-estac-uf','f-bodega-uf','f-notas']
-      .forEach(id => { const el = document.getElementById(id); if (el) el.value = '' })
-    document.getElementById('f-tiene-piloto').checked = false
-    document.getElementById('f-estac-obligatorio').checked = false
-    document.getElementById('f-acepta-ds19').checked = false
-    document.getElementById('f-acepta-ds1t23').checked = false
-    document.getElementById('f-imagen').value = ''
-    document.getElementById('img-estado').textContent = ''
-    document.getElementById('img-preview-wrap').classList.add('hidden')
-    _imagenUrlActual = null
-  }
-
-  let _tab2Mode = null
-  function irTab(n) {
-    const onTab1 = n === 1
-    document.getElementById('tab-1').classList.toggle('hidden', !onTab1)
-    document.getElementById('tab-2').classList.toggle('hidden', onTab1)
-    const btn1 = document.getElementById('tab-btn-1')
-    const btn2 = document.getElementById('tab-btn-2')
-    btn1.className = `py-2.5 px-4 text-sm font-medium border-b-2 -mb-px transition ${onTab1 ? 'border-violet-500 text-violet-400' : 'border-transparent sidebar-text'}`
-    btn2.className = `py-2.5 px-4 text-sm font-medium border-b-2 -mb-px transition ${!onTab1 ? 'border-violet-500 text-violet-400' : 'border-transparent sidebar-text'}`
-    if (!onTab1) {
-      document.getElementById('tab2-wizard').classList.toggle('hidden', _tab2Mode !== 'wizard')
-      document.getElementById('tab2-mgmt').classList.toggle('hidden', _tab2Mode !== 'mgmt')
-    }
-    _actualizarFooterProyecto(n)
-  }
-  function _actualizarFooterProyecto(tab) {
-    const enTab1 = tab === 1
-    document.getElementById('btn-siguiente').classList.toggle('hidden', !enTab1 || !!_editandoProyId)
-    document.getElementById('btn-guardar-proyecto').classList.toggle('hidden', !enTab1 || !_editandoProyId)
-    document.getElementById('btn-volver-t2').classList.toggle('hidden', enTab1)
-    document.getElementById('btn-guardar-wiz').classList.toggle('hidden', enTab1 || _tab2Mode !== 'wizard')
-  }
-  function _habilitarTab2(modo) {
-    _tab2Mode = modo
-    const btn2 = document.getElementById('tab-btn-2')
-    btn2.disabled = false
-    btn2.style.opacity = '1'
-    btn2.style.cursor = 'pointer'
-  }
-
-  function abrirModalProyecto() {
-    _editandoProyId = null
-    _tab2Mode = null
-    _resetModalProyecto()
-    document.getElementById('modal-proyecto-titulo').textContent = 'Nuevo proyecto'
-    document.getElementById('wrap-bodega-uf').classList.toggle('hidden', !_bodegaEnBase)
-    const btn2 = document.getElementById('tab-btn-2')
-    btn2.disabled = true; btn2.style.opacity = '0.4'; btn2.style.cursor = 'not-allowed'
-    if (_esAdmin) document.getElementById('seccion-imagen').classList.remove('hidden')
-    irTab(1)
-    document.getElementById('modal-proyecto').classList.remove('hidden')
-    setTimeout(() => document.getElementById('f-nombre-proyecto').focus(), 50)
-  }
-
-  async function editarProyecto(row) {
-    _editandoProyId = row.id
-    _tab2Mode = 'mgmt'
-    _resetModalProyecto()
-    document.getElementById('modal-proyecto-titulo').textContent = 'Editar proyecto'
-    document.getElementById('f-nombre-proyecto').value = row.nombre || ''
-    document.getElementById('f-codigo').value = row.codigo || ''
-    document.getElementById('f-ubicacion').value = row.ubicacion || ''
-    document.getElementById('f-ahorro-minimo').value = row.ahorro_minimo_uf ?? ''
-    document.getElementById('f-reserva-clp').value = row.valor_reserva_clp ?? ''
-    document.getElementById('f-reserva-uf').value = row.valor_reserva_uf ?? ''
-    document.getElementById('f-estac-uf').value = row.valor_estacionamiento_uf ?? ''
-    _bodegaEnBase = 'valor_bodega_uf' in row                                   // la columna existe (se corrió el SQL): recién ahí se muestra y se guarda
-    document.getElementById('wrap-bodega-uf').classList.toggle('hidden', !_bodegaEnBase)
-    document.getElementById('f-bodega-uf').value = row.valor_bodega_uf ?? ''
-    document.getElementById('f-tiene-piloto').checked = !!row.tiene_piloto
-    document.getElementById('f-estac-obligatorio').checked = !!row.estacionamiento_obligatorio
-    document.getElementById('f-acepta-ds19').checked = !!row.acepta_ds19
-    document.getElementById('f-acepta-ds1t23').checked = !!row.acepta_ds1_t23
-    document.getElementById('f-notas').value = row.notas || ''
-    if (_esAdmin) document.getElementById('seccion-imagen').classList.remove('hidden')
-    if (row.imagen_url) {
-      _imagenUrlActual = row.imagen_url
-      document.getElementById('img-preview').src = row.imagen_url
-      document.getElementById('img-preview-wrap').classList.remove('hidden')
-    }
-    _habilitarTab2('mgmt')
-    cargarTipologias()
-    cargarEtapas()
-    irTab(1)
-    document.getElementById('modal-proyecto').classList.remove('hidden')
-    setTimeout(() => document.getElementById('f-nombre-proyecto').focus(), 50)
-  }
-
-  function cerrarModalProyecto() {
-    if (_operacionEnCurso) { toast('Espera a que termine de guardar', 'error'); return }
-    if (_tab2Mode === 'wizard' && (_wizTips.some(t => t.nombre || t.valor_uf) || _wizEtapas.length > 1)) {
-      if (!confirm('Hay configuración de tipologías/etapas sin guardar. ¿Salir de todas formas?')) return
-    }
-    document.getElementById('modal-proyecto').classList.add('hidden')
-    _editandoProyId = null
-    _tab2Mode = null
-  }
-
+  // ═══════════════════════════ FOTO DEL PROYECTO (verla grande) ═══════════════════════════
   function abrirLightbox(url, nombre) {
     document.getElementById('lightbox-img').src = url
     document.getElementById('lightbox-nombre').textContent = nombre || ''
@@ -1264,649 +674,6 @@
     document.removeEventListener('keydown', _lightboxEsc)
   }
   function _lightboxEsc(e) { if (e.key === 'Escape') cerrarLightbox() }
-
-  function previsualizarImagen(input) {
-    const file = input.files[0]
-    if (!file) return
-    if (file.size > 3 * 1024 * 1024) { toast('La imagen debe ser menor a 3MB', 'error'); input.value = ''; return }
-    const url = URL.createObjectURL(file)
-    document.getElementById('img-preview').src = url
-    document.getElementById('img-preview-wrap').classList.remove('hidden')
-    document.getElementById('img-estado').textContent = `${file.name} (${(file.size/1024).toFixed(0)} KB) — se subirá al guardar`
-  }
-  async function _subirImagen(file) {
-    const fd = new FormData()
-    fd.append('file', file)
-    const res = await fetch('/api/proyectos/upload-imagen', { method: 'POST', headers: { Authorization: `Bearer ${_token}` }, body: fd })
-    if (!res.ok) throw new Error(await res.text())
-    const { imagen_url } = await res.json()
-    return imagen_url
-  }
-
-  document.addEventListener('DOMContentLoaded', () => {
-    document.getElementById('f-nombre-proyecto').addEventListener('input', () => {
-      if (_editandoProyId) return
-      const slug = document.getElementById('f-nombre-proyecto').value
-        .toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
-        .replace(/[^a-z0-9\s-]/g, '').trim().replace(/\s+/g, '-')
-      document.getElementById('f-codigo').value = slug
-    })
-  })
-
-  function numOrNull(id) { const v = document.getElementById(id).value; return v !== '' ? parseFloat(v) : null }
-
-  function _buildPayloadProyecto() {
-    return {
-      nombre: document.getElementById('f-nombre-proyecto').value.trim(),
-      codigo: document.getElementById('f-codigo').value.trim(),
-      ubicacion: document.getElementById('f-ubicacion').value.trim(),
-      imagen_url: _imagenUrlActual,
-      ahorro_minimo_uf: numOrNull('f-ahorro-minimo'),
-      valor_reserva_clp: numOrNull('f-reserva-clp'),
-      valor_reserva_uf: numOrNull('f-reserva-uf'),
-      valor_estacionamiento_uf: numOrNull('f-estac-uf'),
-      ...(_bodegaEnBase ? { valor_bodega_uf: numOrNull('f-bodega-uf') } : {}),          // sin la columna en la base, no se manda (guardar el proyecto sigue igual que siempre)
-      tiene_piloto: document.getElementById('f-tiene-piloto').checked,
-      estacionamiento_obligatorio: document.getElementById('f-estac-obligatorio').checked,
-      acepta_ds19: document.getElementById('f-acepta-ds19').checked,
-      acepta_ds1_t23: document.getElementById('f-acepta-ds1t23').checked,
-      notas: document.getElementById('f-notas').value.trim() || null,
-    }
-  }
-
-  async function refrescarPanelProyectos() {
-    delete _proyectosByInmobiliaria[proyectosCacheKey()]
-    await seleccionarInmobiliariaNodo(_empresaSel, _inmobiliariaSel, true)
-  }
-
-  async function guardarProyecto() {
-    const p = _buildPayloadProyecto()
-    if (!p.nombre || !p.codigo) { toast('Nombre y código son obligatorios', 'error'); return }
-    const btn = document.getElementById('btn-guardar-proyecto')
-    btn.disabled = true; btn.textContent = 'Guardando…'
-    try {
-      const fileInput = document.getElementById('f-imagen')
-      if (fileInput.files[0]) {
-        document.getElementById('img-estado').textContent = 'Subiendo imagen…'
-        p.imagen_url = await _subirImagen(fileInput.files[0])
-        document.getElementById('img-estado').textContent = 'Imagen subida ✓'
-      }
-      await api('PATCH', `/api/proyectos/${_editandoProyId}`, p)
-      toast('Proyecto actualizado')
-      document.getElementById('modal-proyecto').classList.add('hidden')
-      _editandoProyId = null; _tab2Mode = null
-      await refrescarPanelProyectos()
-    } catch (e) {
-      toast(e.message, 'error')
-    } finally {
-      btn.disabled = false; btn.textContent = 'Guardar'
-    }
-  }
-
-  async function guardarYIrTab2() {
-    const p = _buildPayloadProyecto()
-    if (!p.nombre || !p.codigo) { toast('Nombre y código son obligatorios', 'error'); return }
-    const btn = document.getElementById('btn-siguiente')
-    btn.disabled = true; btn.textContent = 'Guardando…'
-    try {
-      const fileInput = document.getElementById('f-imagen')
-      if (fileInput.files[0]) {
-        p.imagen_url = await _subirImagen(fileInput.files[0])
-        document.getElementById('img-estado').textContent = 'Imagen subida ✓'
-      }
-      const row = await api('POST', '/api/proyectos', { ...p, inmobiliaria_id: _inmobiliariaSel.id })
-      _editandoProyId = row.id
-      await refrescarPanelProyectos()
-      _habilitarTab2('wizard')
-      wizInit()
-      irTab(2)
-      toast('Proyecto creado — ahora configura tipologías y etapas')
-    } catch (e) {
-      toast(e.message, 'error')
-    } finally {
-      btn.disabled = false; btn.textContent = 'Guardar y configurar →'
-    }
-  }
-
-  // ── Wizard tipologías + etapas ────────────────────────────────────────────
-  let _wizTips = []
-  let _wizEtapas = []
-
-  function wizInit() {
-    _wizTips = [{ nombre: '', dormitorios: null, banos: null, superficie_util_m2: null, valor_uf: null, monto_subsidio: null, tipo_subsidio: 'ninguno', cuotas_ahorro: null }]
-    _wizEtapas = [{ nombre: 'Etapa 1', tipo: 'entrega_futura', fecha: '', modo: 'unico', numCuotas: null, stocks: [0] }]
-    document.getElementById('wiz-unica').checked = true
-    _wizRender()
-  }
-  function _wizSaveState() {
-    const unica = document.getElementById('wiz-unica').checked
-    _wizTips = _wizTips.map((t, i) => ({
-      ...t,
-      nombre: unica ? '' : (document.getElementById(`wiz-tip-${i}-nombre`)?.value?.trim() || ''),
-      dormitorios: _intOrNull(`wiz-tip-${i}-dorms`),
-      banos: _intOrNull(`wiz-tip-${i}-banos`),
-      superficie_util_m2: _floatOrNull(`wiz-tip-${i}-sup`),
-      valor_uf: _floatOrNull(`wiz-tip-${i}-valor`),
-      monto_subsidio: _floatOrNull(`wiz-tip-${i}-sub`),
-      tipo_subsidio: document.getElementById(`wiz-tip-${i}-tipo-sub`)?.value || 'ninguno',
-      cuotas_ahorro: _intOrNull(`wiz-tip-${i}-cuotas`),
-    }))
-    _wizEtapas = _wizEtapas.map((e, i) => ({
-      ...e,
-      nombre: document.getElementById(`wiz-eta-${i}-nombre`)?.value?.trim() || `Etapa ${i+1}`,
-      tipo: document.getElementById(`wiz-eta-${i}-tipo`)?.value || 'entrega_futura',
-      fecha: document.getElementById(`wiz-eta-${i}-fecha`)?.value || '',
-      modo: document.getElementById(`wiz-eta-${i}-modo-cuotas`)?.checked ? 'cuotas' : 'unico',
-      numCuotas: parseInt(document.getElementById(`wiz-eta-${i}-ncuotas`)?.value || '') || null,
-      stocks: _wizTips.map((_, ti) => parseInt(document.getElementById(`wiz-eta-${i}-stock-${ti}`)?.value || '0') || 0),
-    }))
-  }
-  function _intOrNull(id) { const v = document.getElementById(id)?.value; return v !== '' && v != null ? parseInt(v) : null }
-  function _floatOrNull(id) { const v = document.getElementById(id)?.value; return v !== '' && v != null ? parseFloat(v) : null }
-
-  function _wizRender() {
-    const unica = document.getElementById('wiz-unica').checked
-    document.getElementById('wiz-tips').innerHTML = _wizTips.map((t, i) => _wizTipHTML(i, t, unica)).join('')
-    document.getElementById('wiz-btn-add-tip').classList.toggle('hidden', unica)
-    document.getElementById('wiz-etapas').innerHTML = _wizEtapas.map((e, i) => _wizEtapaHTML(i, e, unica)).join('')
-  }
-
-  function _wizTipHTML(i, t, unica) {
-    return `<div class="glass rounded-xl p-4 space-y-2">
-      ${!unica ? `<div class="flex items-center gap-2">
-        <input id="wiz-tip-${i}-nombre" value="${esc(t.nombre)}" placeholder="Nombre tipología (ej: 2D+1B)" class="flex-1 rounded-lg px-3 py-1.5 text-sm" />
-        ${i>0?`<button onclick="wizRemoveTip(${i})" class="text-xs sidebar-text hover:text-red-400 transition flex-shrink-0">✕</button>`:''}
-      </div>` : (i>0?`<div class="flex justify-end"><button onclick="wizRemoveTip(${i})" class="text-xs sidebar-text hover:text-red-400 transition">✕</button></div>`:'')}
-      <div class="grid grid-cols-3 gap-2">
-        <div><label class="block text-xs sidebar-text mb-1">Dormitorios</label><input id="wiz-tip-${i}-dorms" type="number" min="0" value="${t.dormitorios??''}" placeholder="0" class="w-full rounded-lg px-2 py-1.5 text-xs" /></div>
-        <div><label class="block text-xs sidebar-text mb-1">Baños</label><input id="wiz-tip-${i}-banos" type="number" min="0" value="${t.banos??''}" placeholder="0" class="w-full rounded-lg px-2 py-1.5 text-xs" /></div>
-        <div><label class="block text-xs sidebar-text mb-1">Sup. útil (m²)</label><input id="wiz-tip-${i}-sup" type="number" step="0.01" min="0" value="${t.superficie_util_m2??''}" placeholder="0" class="w-full rounded-lg px-2 py-1.5 text-xs" /></div>
-      </div>
-      <div class="grid grid-cols-3 gap-2">
-        <div><label class="block text-xs sidebar-text mb-1">Valor (UF)</label><input id="wiz-tip-${i}-valor" type="number" step="0.1" min="0" value="${t.valor_uf??''}" placeholder="0" class="w-full rounded-lg px-2 py-1.5 text-xs" /></div>
-        <div><label class="block text-xs sidebar-text mb-1">Subsidio (UF)</label><input id="wiz-tip-${i}-sub" type="number" step="0.1" min="0" value="${t.monto_subsidio??''}" placeholder="0" class="w-full rounded-lg px-2 py-1.5 text-xs" /></div>
-        <div><label class="block text-xs sidebar-text mb-1">Tipo subsidio</label>
-          <select id="wiz-tip-${i}-tipo-sub" class="w-full rounded-lg px-2 py-1.5 text-xs">
-            <option value="ninguno" ${t.tipo_subsidio==='ninguno'?'selected':''}>Sin especificar</option>
-            <option value="ds19" ${t.tipo_subsidio==='ds19'?'selected':''}>DS19</option>
-            <option value="ds1_t23" ${t.tipo_subsidio==='ds1_t23'?'selected':''}>DS1 T23</option>
-            <option value="ambos" ${t.tipo_subsidio==='ambos'?'selected':''}>DS19 + DS1 T23</option>
-          </select>
-        </div>
-      </div>
-      <div class="grid grid-cols-2 gap-2">
-        <div><label class="block text-xs sidebar-text mb-1">Cuotas ahorro</label><input id="wiz-tip-${i}-cuotas" type="number" min="0" value="${t.cuotas_ahorro??''}" placeholder="1" class="w-full rounded-lg px-2 py-1.5 text-xs" /></div>
-      </div>
-    </div>`
-  }
-
-  function _wizEtapaHTML(i, e, unica) {
-    const stockRows = _wizTips.map((t, ti) => {
-      const lbl = unica ? 'Tipología única' : (t.nombre || `Tipología ${ti+1}`)
-      return `<div class="flex items-center justify-between py-1 border-b last:border-0" style="border-color:rgba(255,255,255,0.06)">
-        <span class="text-xs val-text">${esc(lbl)}</span>
-        <input type="number" min="0" value="${e.stocks[ti]??0}" placeholder="0" id="wiz-eta-${i}-stock-${ti}" class="w-20 rounded-lg px-2 py-1 text-xs text-center" />
-      </div>`
-    }).join('')
-    return `<div class="glass rounded-xl p-4 space-y-3">
-      <div class="flex items-center justify-between">
-        <p class="text-xs font-semibold val-text">Etapa ${i+1}</p>
-        ${i>0?`<button onclick="wizRemoveEtapa(${i})" class="text-xs sidebar-text hover:text-red-400 transition">✕</button>`:''}
-      </div>
-      <div class="grid grid-cols-2 gap-2">
-        <div><label class="block text-xs sidebar-text mb-1">Nombre</label><input id="wiz-eta-${i}-nombre" value="${esc(e.nombre)}" placeholder="Etapa 1" class="w-full rounded-lg px-2 py-1.5 text-xs" /></div>
-        <div><label class="block text-xs sidebar-text mb-1">Tipo entrega</label>
-          <select id="wiz-eta-${i}-tipo" onchange="wizTogglePeriodo(${i})" class="w-full rounded-lg px-2 py-1.5 text-xs">
-            <option value="entrega_futura" ${e.tipo==='entrega_futura'?'selected':''}>Futura</option>
-            <option value="entrega_inmediata" ${e.tipo==='entrega_inmediata'?'selected':''}>Inmediata</option>
-          </select>
-        </div>
-      </div>
-      <div>
-        <label class="block text-xs sidebar-text mb-1">Fecha entrega</label>
-        <input id="wiz-eta-${i}-fecha" type="date" value="${e.fecha||''}" class="w-full rounded-lg px-2 py-1.5 text-xs" />
-      </div>
-      <div id="wiz-eta-${i}-modo-wrap" class="${e.tipo==='entrega_inmediata'?'hidden':''}">
-        <label class="block text-xs sidebar-text mb-1">Modalidad de ahorro</label>
-        <div class="flex gap-4">
-          <label class="flex items-center gap-1.5 text-xs cursor-pointer select-none">
-            <input type="radio" name="wiz-eta-${i}-modo" value="unico" ${e.modo!=='cuotas'?'checked':''} onchange="wizToggleModo(${i})" class="accent-violet-500" />
-            <span class="val-text">Pago único</span>
-          </label>
-          <label class="flex items-center gap-1.5 text-xs cursor-pointer select-none">
-            <input type="radio" name="wiz-eta-${i}-modo" value="cuotas" id="wiz-eta-${i}-modo-cuotas" ${e.modo==='cuotas'?'checked':''} onchange="wizToggleModo(${i})" class="accent-violet-500" />
-            <span class="val-text">En cuotas</span>
-          </label>
-        </div>
-        <div id="wiz-eta-${i}-ncuotas-wrap" class="${e.modo!=='cuotas'?'hidden':''} mt-1.5">
-          <input id="wiz-eta-${i}-ncuotas" type="number" min="2" value="${e.numCuotas||''}" placeholder="N° cuotas" class="w-full rounded-lg px-2 py-1.5 text-xs" />
-        </div>
-      </div>
-      <div class="border-t pt-2" style="border-color:rgba(255,255,255,0.08)">
-        <p class="text-xs sidebar-text mb-1.5">Stock por tipología</p>
-        ${stockRows}
-      </div>
-    </div>`
-  }
-
-  function wizToggleTipUnica() {
-    _wizSaveState()
-    if (document.getElementById('wiz-unica').checked && _wizTips.length > 1) {
-      _wizTips = [_wizTips[0]]
-      _wizEtapas.forEach(e => { e.stocks = [e.stocks[0] ?? 0] })
-    }
-    _wizRender()
-  }
-  function wizAddTip() {
-    _wizSaveState()
-    _wizTips.push({ nombre: '', dormitorios: null, banos: null, superficie_util_m2: null, valor_uf: null, monto_subsidio: null, tipo_subsidio: 'ninguno', cuotas_ahorro: null })
-    _wizEtapas.forEach(e => e.stocks.push(0))
-    _wizRender()
-  }
-  function wizRemoveTip(idx) {
-    if (_wizTips.length <= 1) { toast('Debe haber al menos una tipología', 'error'); return }
-    _wizSaveState()
-    _wizTips.splice(idx, 1)
-    _wizEtapas.forEach(e => e.stocks.splice(idx, 1))
-    _wizRender()
-  }
-  function wizAddEtapa() {
-    _wizSaveState()
-    _wizEtapas.push({ nombre: `Etapa ${_wizEtapas.length + 1}`, tipo: 'entrega_futura', fecha: '', modo: 'unico', numCuotas: null, stocks: _wizTips.map(() => 0) })
-    _wizRender()
-    setTimeout(() => document.getElementById('wiz-etapas').lastElementChild?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50)
-  }
-  function wizRemoveEtapa(idx) {
-    if (_wizEtapas.length <= 1) { toast('Debe haber al menos una etapa', 'error'); return }
-    _wizSaveState()
-    _wizEtapas.splice(idx, 1)
-    _wizRender()
-  }
-  function wizTogglePeriodo(idx) {
-    const tipo = document.getElementById(`wiz-eta-${idx}-tipo`).value
-    const esFutura = tipo !== 'entrega_inmediata'
-    document.getElementById(`wiz-eta-${idx}-modo-wrap`).classList.toggle('hidden', !esFutura)
-    if (!esFutura) {
-      document.querySelectorAll(`input[name="wiz-eta-${idx}-modo"]`).forEach(r => { if (r.value === 'unico') r.checked = true })
-      document.getElementById(`wiz-eta-${idx}-ncuotas-wrap`)?.classList.add('hidden')
-    }
-  }
-  function wizToggleModo(idx) {
-    const esCuotas = document.getElementById(`wiz-eta-${idx}-modo-cuotas`)?.checked
-    document.getElementById(`wiz-eta-${idx}-ncuotas-wrap`)?.classList.toggle('hidden', !esCuotas)
-  }
-
-  async function guardarWizard() {
-    _wizSaveState()
-    _operacionEnCurso = true
-    const btn = document.getElementById('btn-guardar-wiz')
-    btn.disabled = true; btn.textContent = 'Guardando…'
-    try {
-      const unica = document.getElementById('wiz-unica').checked
-      const tipIds = []
-      for (let i = 0; i < _wizTips.length; i++) {
-        const t = _wizTips[i]
-        const row = await api('POST', '/api/tipologias', {
-          proyecto_id: _editandoProyId,
-          nombre: unica ? 'Tipología única' : (t.nombre || `Tipología ${i+1}`),
-          dormitorios: t.dormitorios,
-          banos: t.banos,
-          superficie_util_m2: t.superficie_util_m2,
-          valor_uf: t.valor_uf,
-          monto_subsidio: t.monto_subsidio,
-          tipo_subsidio: t.tipo_subsidio !== 'ninguno' ? t.tipo_subsidio : null,
-          estado: 'activo',
-          cuotas_ahorro: t.cuotas_ahorro,
-        })
-        tipIds.push(row.id)
-      }
-      for (let i = 0; i < _wizEtapas.length; i++) {
-        const e = _wizEtapas[i]
-        const esCuotasWiz = e.tipo !== 'entrega_inmediata' && e.modo === 'cuotas'
-        const etaRow = await api('POST', '/api/etapas', {
-          proyecto_id: _editandoProyId,
-          nombre: e.nombre,
-          estado: e.tipo,
-          fecha_entrega: e.fecha || null,
-          tipo_ahorro: esCuotasWiz ? 'cuotas' : 'unico',
-          num_cuotas: esCuotasWiz ? (e.numCuotas || null) : null,
-        })
-        for (let ti = 0; ti < tipIds.length; ti++) {
-          await api('POST', '/api/etapa-tipologia', { etapa_id: etaRow.id, tipologia_id: tipIds[ti], stock: e.stocks[ti] || 0 })
-        }
-      }
-      toast('Tipologías y etapas creadas')
-      _habilitarTab2('mgmt')
-      cargarTipologias()
-      cargarEtapas()
-      irTab(2)
-      // Lo creado ya está guardado: se suelta el bloqueo ANTES de refrescar la lista. Con la operación aún «en curso», el refresco
-      // se negaba («Termina la operación en curso antes de cambiar de sección») y la lista de proyectos quedaba sin actualizar.
-      _operacionEnCurso = false
-      await refrescarPanelProyectos()
-    } catch (e) {
-      toast(e.message, 'error')
-    } finally {
-      _operacionEnCurso = false
-      btn.disabled = false; btn.textContent = 'Finalizar →'
-    }
-  }
-
-  document.addEventListener('keydown', e => {
-    if (e.key !== 'Escape') return
-    if (!document.getElementById('modal-asignar-tipologia').classList.contains('hidden')) cerrarModalAsignarTipologia()
-    else if (!document.getElementById('modal-etapa').classList.contains('hidden')) cerrarModalEtapa()
-    else if (!document.getElementById('modal-tipologia').classList.contains('hidden')) cerrarModalTipologia()
-    else if (!document.getElementById('modal-proyecto').classList.contains('hidden')) cerrarModalProyecto()
-    else if (!document.getElementById('modal-inmobiliaria').classList.contains('hidden')) cerrarModalInmobiliaria()
-    else if (!document.getElementById('modal-empresa').classList.contains('hidden')) cerrarModalEmpresa()
-  })
-
-  // ── Tipologías ────────────────────────────────────────────────────────────
-  let _editandoTipId = null
-  let _etapasProyecto = []
-  let _tipologiasProyecto = []
-
-  function _fmtFecha(iso) {
-    if (!iso) return ''
-    const [y, m, d] = iso.split('-')
-    const ms = ['','Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic']
-    return `${parseInt(d)} ${ms[parseInt(m)]} ${y}`
-  }
-
-  async function cargarTipologias() {
-    const contenedor = document.getElementById('lista-tipologias')
-    if (!_editandoProyId) return
-    contenedor.innerHTML = '<p class="text-xs sidebar-text italic">Cargando…</p>'
-    try {
-      const rows = await api('GET', `/api/tipologias?proyecto_id=${_editandoProyId}`)
-      _tipologiasProyecto = rows
-      if (!rows.length) { contenedor.innerHTML = '<p class="text-xs sidebar-text italic">Sin tipologías registradas.</p>'; return }
-      contenedor.innerHTML = rows.map(t => {
-        const info = [
-          t.dormitorios != null ? `${t.dormitorios}D` : null,
-          t.banos != null ? `${t.banos}B` : null,
-          t.superficie_util_m2 != null ? `${t.superficie_util_m2}m²` : null,
-          t.valor_uf != null ? `${t.valor_uf} UF` : null,
-          t.tipo_subsidio || null,
-          t.estado || null,
-        ].filter(Boolean).join(' · ')
-        return `
-          <div class="glass rounded-xl px-4 py-3">
-            <div class="flex items-start justify-between gap-3">
-              <div class="flex-1 min-w-0">
-                <p class="text-sm font-medium val-text">${esc(t.nombre)}</p>
-                ${info ? `<p class="text-xs sidebar-text mt-0.5">${info}</p>` : ''}
-              </div>
-              <div class="flex gap-2 flex-shrink-0">
-                <button onclick='editarTipologia(${esc(JSON.stringify(t))})' class="text-xs px-2.5 py-1 rounded-lg glass sidebar-text hover:text-violet-400 transition">Editar</button>
-                <button onclick="eliminarTipologia(${t.id})" class="text-xs px-2.5 py-1 rounded-lg glass sidebar-text hover:text-red-400 transition">✕</button>
-              </div>
-            </div>
-          </div>`
-      }).join('')
-    } catch (e) { contenedor.innerHTML = `<p class="text-xs text-red-400">Error: ${esc(e.message)}</p>` }
-  }
-
-  function _resetModalTipologia() {
-    ['tip-nombre','tip-dormitorios','tip-banos','tip-superficie','tip-terreno','tip-precio-desde','tip-precio-hasta','tip-cuotas-ahorro']
-      .forEach(id => { const el = document.getElementById(id); if (el) el.value = '' })
-    document.getElementById('tip-tipo-subsidio').value = 'ninguno'
-    document.getElementById('tip-estado').value = 'activo'
-  }
-  function abrirModalTipologia() {
-    _editandoTipId = null
-    _resetModalTipologia()
-    document.getElementById('modal-tip-titulo').textContent = 'Nueva tipología'
-    document.getElementById('modal-tipologia').classList.remove('hidden')
-    setTimeout(() => document.getElementById('tip-nombre').focus(), 50)
-  }
-  function editarTipologia(t) {
-    _editandoTipId = t.id
-    _resetModalTipologia()
-    document.getElementById('modal-tip-titulo').textContent = 'Editar tipología'
-    document.getElementById('tip-nombre').value = t.nombre || ''
-    document.getElementById('tip-dormitorios').value = t.dormitorios ?? ''
-    document.getElementById('tip-banos').value = t.banos ?? ''
-    document.getElementById('tip-superficie').value = t.superficie_util_m2 ?? ''
-    document.getElementById('tip-terreno').value = t.terreno_m2 ?? ''
-    document.getElementById('tip-precio-desde').value = t.valor_uf ?? ''
-    document.getElementById('tip-precio-hasta').value = t.monto_subsidio ?? ''
-    document.getElementById('tip-tipo-subsidio').value = t.tipo_subsidio || 'ninguno'
-    document.getElementById('tip-estado').value = t.estado || 'activo'
-    document.getElementById('tip-cuotas-ahorro').value = t.cuotas_ahorro ?? ''
-    document.getElementById('modal-tipologia').classList.remove('hidden')
-    setTimeout(() => document.getElementById('tip-nombre').focus(), 50)
-  }
-  function cerrarModalTipologia() {
-    document.getElementById('modal-tipologia').classList.add('hidden')
-    _editandoTipId = null
-  }
-  async function guardarTipologia() {
-    const nombre = document.getElementById('tip-nombre').value.trim()
-    if (!nombre) { toast('El nombre es obligatorio', 'error'); return }
-    const btn = document.getElementById('btn-guardar-tip')
-    btn.disabled = true; btn.textContent = 'Guardando…'
-    const intOrNull = id => { const v = document.getElementById(id).value; return v !== '' ? parseInt(v) : null }
-    const floatOrNull = id => { const v = document.getElementById(id).value; return v !== '' ? parseFloat(v) : null }
-    const payload = {
-      nombre,
-      dormitorios: intOrNull('tip-dormitorios'),
-      banos: intOrNull('tip-banos'),
-      superficie_util_m2: floatOrNull('tip-superficie'),
-      terreno_m2: floatOrNull('tip-terreno'),
-      valor_uf: floatOrNull('tip-precio-desde'),
-      monto_subsidio: floatOrNull('tip-precio-hasta'),
-      tipo_subsidio: document.getElementById('tip-tipo-subsidio').value || null,
-      estado: document.getElementById('tip-estado').value || null,
-      cuotas_ahorro: intOrNull('tip-cuotas-ahorro'),
-    }
-    try {
-      if (_editandoTipId) { await api('PATCH', `/api/tipologias/${_editandoTipId}`, payload); toast('Tipología actualizada') }
-      else { await api('POST', '/api/tipologias', { ...payload, proyecto_id: _editandoProyId }); toast('Tipología creada') }
-      cerrarModalTipologia()
-      cargarTipologias()
-    } catch (e) { toast(e.message, 'error') }
-    finally { btn.disabled = false; btn.textContent = 'Guardar' }
-  }
-  async function eliminarTipologia(id) {
-    if (!confirm('¿Eliminar esta tipología?')) return
-    try { await api('DELETE', `/api/tipologias/${id}`); toast('Tipología eliminada'); cargarTipologias() }
-    catch (e) { toast(e.message, 'error') }
-  }
-
-  // ── Etapas del proyecto ────────────────────────────────────────────────────
-  let _editandoEtapaId = null
-
-  async function cargarEtapas() {
-    const contenedor = document.getElementById('lista-etapas')
-    if (!_editandoProyId) return
-    contenedor.innerHTML = '<p class="text-xs sidebar-text italic">Cargando…</p>'
-    try {
-      _etapasProyecto = await api('GET', `/api/etapas?proyecto_id=${_editandoProyId}`)
-      if (!_etapasProyecto.length) { contenedor.innerHTML = '<p class="text-xs sidebar-text italic">Sin etapas registradas.</p>'; return }
-      contenedor.innerHTML = _etapasProyecto.map(e => {
-        const esFutura = e.estado !== 'entrega_inmediata'
-        const modoLbl = esFutura ? (e.tipo_ahorro === 'cuotas' && e.num_cuotas ? ` · ${e.num_cuotas} cuotas` : ' · Pago único') : ''
-        const tipo = esFutura ? 'Futura' : 'Inmediata'
-        const fecha = e.fecha_entrega ? ` · ${_fmtFecha(e.fecha_entrega)}` : ''
-        const eJson = JSON.stringify(e).replace(/'/g,"&#39;")
-        const asigs = (e.EtapaTipologia || [])
-        const pills = asigs.length
-          ? asigs.map(et => { const t = et.Tipologia || {}; return `<span class="text-xs px-2 py-0.5 rounded-full font-medium" style="background:rgba(124,58,237,0.15);color:#a78bfa">${esc(t.nombre || '—')} · ${et.stock ?? 0}u</span>` }).join('')
-          : `<span class="text-xs sidebar-text italic">Sin tipologías asignadas — click en Editar</span>`
-        return `
-          <div class="glass rounded-lg px-3 py-2.5 space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <div class="min-w-0 flex-1">
-                <span class="text-xs font-medium val-text">${esc(e.nombre || '—')}</span>
-                <span class="text-xs sidebar-text ml-2">${tipo}${fecha}${modoLbl}</span>
-              </div>
-              <div class="flex gap-1.5 flex-shrink-0">
-                <button onclick='editarEtapa(${eJson})' class="text-xs px-2 py-0.5 rounded glass sidebar-text hover:text-slate-300 transition">Editar</button>
-                <button onclick="eliminarEtapa(${e.id})" class="text-xs px-2 py-0.5 rounded glass sidebar-text hover:text-red-400 transition">✕</button>
-              </div>
-            </div>
-            <div class="flex flex-wrap gap-1.5">${pills}</div>
-          </div>`
-      }).join('')
-    } catch (e) { contenedor.innerHTML = `<p class="text-xs text-red-400">Error: ${esc(e.message)}</p>` }
-  }
-
-  function _etaResetModo() {
-    document.getElementById('eta-modo-unico').checked = true
-    document.getElementById('eta-modo-wrap').classList.add('hidden')
-    document.getElementById('eta-ncuotas-wrap').classList.add('hidden')
-    document.getElementById('eta-num-cuotas').value = ''
-  }
-  function onEtaEstadoChange() {
-    const esFutura = document.getElementById('eta-estado').value === 'entrega_futura'
-    document.getElementById('eta-modo-wrap').classList.toggle('hidden', !esFutura)
-    if (!esFutura) {
-      document.getElementById('eta-modo-unico').checked = true
-      document.getElementById('eta-ncuotas-wrap').classList.add('hidden')
-    }
-  }
-  function onEtaModoChange() {
-    const esCuotas = document.getElementById('eta-modo-cuotas').checked
-    document.getElementById('eta-ncuotas-wrap').classList.toggle('hidden', !esCuotas)
-  }
-  function abrirModalEtapa() {
-    _editandoEtapaId = null
-    document.getElementById('modal-etapa-titulo').textContent = 'Nueva etapa'
-    document.getElementById('eta-nombre').value = ''
-    document.getElementById('eta-estado').value = 'entrega_futura'
-    document.getElementById('eta-fecha').value = ''
-    _etaResetModo()
-    document.getElementById('eta-modo-wrap').classList.remove('hidden')
-    document.getElementById('eta-tip-seccion').classList.add('hidden')
-    document.getElementById('modal-etapa').classList.remove('hidden')
-    setTimeout(() => document.getElementById('eta-nombre').focus(), 50)
-  }
-  function editarEtapa(e) {
-    _editandoEtapaId = e.id
-    document.getElementById('modal-etapa-titulo').textContent = 'Editar etapa'
-    document.getElementById('eta-nombre').value = e.nombre || ''
-    document.getElementById('eta-estado').value = e.estado || 'entrega_futura'
-    document.getElementById('eta-fecha').value = e.fecha_entrega || ''
-    _etaResetModo()
-    const esFutura = (e.estado || 'entrega_futura') === 'entrega_futura'
-    document.getElementById('eta-modo-wrap').classList.toggle('hidden', !esFutura)
-    if (esFutura && e.tipo_ahorro === 'cuotas') {
-      document.getElementById('eta-modo-cuotas').checked = true
-      document.getElementById('eta-ncuotas-wrap').classList.remove('hidden')
-      document.getElementById('eta-num-cuotas').value = e.num_cuotas || ''
-    }
-    document.getElementById('eta-tip-seccion').classList.remove('hidden')
-    document.getElementById('modal-etapa').classList.remove('hidden')
-    cargarTipologiasDeEtapa(e.id)
-    setTimeout(() => document.getElementById('eta-nombre').focus(), 50)
-  }
-  function cerrarModalEtapa() {
-    document.getElementById('modal-etapa').classList.add('hidden')
-    _editandoEtapaId = null
-  }
-  async function guardarEtapa() {
-    const nombre = document.getElementById('eta-nombre').value.trim()
-    if (!nombre) { toast('El nombre es obligatorio', 'error'); return }
-    const btn = document.getElementById('btn-guardar-eta')
-    btn.disabled = true; btn.textContent = 'Guardando…'
-    const estado = document.getElementById('eta-estado').value
-    const esCuotas = estado === 'entrega_futura' && document.getElementById('eta-modo-cuotas').checked
-    const nCuotas = esCuotas ? parseInt(document.getElementById('eta-num-cuotas').value) || null : null
-    const payload = {
-      nombre, estado,
-      fecha_entrega: document.getElementById('eta-fecha').value || null,
-      tipo_ahorro: esCuotas ? 'cuotas' : 'unico',
-      num_cuotas: esCuotas ? nCuotas : null,
-    }
-    try {
-      if (_editandoEtapaId) { await api('PATCH', `/api/etapas/${_editandoEtapaId}`, payload); toast('Etapa actualizada') }
-      else { await api('POST', '/api/etapas', { ...payload, proyecto_id: _editandoProyId }); toast('Etapa creada') }
-      cerrarModalEtapa()
-      cargarEtapas()
-      cargarTipologias()
-    } catch (e) { toast(e.message, 'error') }
-    finally { btn.disabled = false; btn.textContent = 'Guardar' }
-  }
-  async function eliminarEtapa(id) {
-    if (!confirm('¿Eliminar esta etapa? Se eliminarán también sus asignaciones a tipologías.')) return
-    try { await api('DELETE', `/api/etapas/${id}`); toast('Etapa eliminada'); cargarEtapas(); cargarTipologias() }
-    catch (e) { toast(e.message, 'error') }
-  }
-
-  // ── EtapaTipologia (stock) ──────────────────────────────────────────────────
-  let _etaTipActual = []
-
-  async function cargarTipologiasDeEtapa(etapaId) {
-    const lista = document.getElementById('eta-tip-lista')
-    lista.innerHTML = '<p class="text-xs sidebar-text italic">Cargando…</p>'
-    try {
-      _etaTipActual = await api('GET', `/api/etapa-tipologia?etapa_id=${etapaId}`)
-      if (!_etaTipActual.length) { lista.innerHTML = '<p class="text-xs sidebar-text italic">Sin tipologías asignadas — usa + Asignar</p>'; return }
-      lista.innerHTML = _etaTipActual.map(et => {
-        const tip = et.Tipologia || {}
-        const sub = [tip.dormitorios != null ? `${tip.dormitorios}D` : null, tip.banos != null ? `${tip.banos}B` : null, tip.valor_uf != null ? `${tip.valor_uf} UF` : null].filter(Boolean).join(' · ')
-        return `
-          <div class="glass rounded-lg px-3 py-2 flex items-center justify-between gap-2">
-            <div class="min-w-0 flex-1">
-              <span class="text-xs font-medium val-text">${esc(tip.nombre || '—')}</span>
-              ${sub ? `<span class="text-xs sidebar-text ml-1.5">${sub}</span>` : ''}
-            </div>
-            <span class="text-sm font-bold flex-shrink-0 text-violet-400">${et.stock ?? 0}u</span>
-          </div>`
-      }).join('')
-    } catch (e) { lista.innerHTML = `<p class="text-xs text-red-400">Error: ${esc(e.message)}</p>` }
-  }
-
-  function abrirModalAsignarTipologia() {
-    const lista = document.getElementById('asgn-tip-lista')
-    if (!_tipologiasProyecto.length) {
-      lista.innerHTML = '<p class="text-xs sidebar-text italic">Sin tipologías — crea una primero</p>'
-    } else {
-      lista.innerHTML = _tipologiasProyecto.map(t => {
-        const existing = _etaTipActual.find(et => et.tipologia_id === t.id)
-        const stock = existing?.stock ?? 0
-        const sub = [t.dormitorios != null ? `${t.dormitorios}D` : null, t.banos != null ? `${t.banos}B` : null].filter(Boolean).join(' · ')
-        return `
-          <div class="flex items-center justify-between gap-3">
-            <div class="min-w-0 flex-1">
-              <p class="text-sm val-text font-medium truncate">${esc(t.nombre || '—')}</p>
-              ${sub ? `<p class="text-xs sidebar-text">${sub}</p>` : ''}
-            </div>
-            <div class="flex items-center gap-2 flex-shrink-0">
-              <label class="text-xs sidebar-text">Stock</label>
-              <input type="number" min="0" value="${stock}" data-tip-id="${t.id}" data-et-id="${existing?.id ?? ''}" class="w-20 rounded-lg px-2 py-1.5 text-sm text-center asgn-stock-input" />
-            </div>
-          </div>`
-      }).join('')
-    }
-    document.getElementById('modal-asignar-tipologia').classList.remove('hidden')
-  }
-  function cerrarModalAsignarTipologia() { document.getElementById('modal-asignar-tipologia').classList.add('hidden') }
-  async function guardarAsignacionTipologia() {
-    const btn = document.getElementById('btn-guardar-asgn-tip')
-    btn.disabled = true; btn.textContent = 'Guardando…'
-    try {
-      const inputs = document.querySelectorAll('.asgn-stock-input')
-      for (const inp of inputs) {
-        const tipologia_id = parseInt(inp.dataset.tipId)
-        const etId = inp.dataset.etId ? parseInt(inp.dataset.etId) : null
-        const stock = parseInt(inp.value) || 0
-        if (etId) {
-          if (stock === 0) await api('DELETE', `/api/etapa-tipologia/${etId}`)
-          else await api('PATCH', `/api/etapa-tipologia/${etId}`, { stock })
-        } else if (stock > 0) {
-          await api('POST', '/api/etapa-tipologia', { etapa_id: _editandoEtapaId, tipologia_id, stock })
-        }
-      }
-      toast('Stock actualizado')
-      cerrarModalAsignarTipologia()
-      cargarTipologiasDeEtapa(_editandoEtapaId)
-      cargarEtapas()
-    } catch (e) { toast(e.message, 'error') }
-    finally { btn.disabled = false; btn.textContent = 'Guardar' }
-  }
 
   init()
 </script>
