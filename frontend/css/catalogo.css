@@ -25,7 +25,8 @@
 .cat button.cat-carta { display:flex; flex-direction:column; justify-content:flex-start; }
 .cat .cat-dentro { padding:16px; width:100%; }
 .cat .cat-logo { width:44px; height:44px; flex:none; border-radius:12px; display:grid; place-items:center; color:#fff; font-weight:700; font-size:18px; }
-.cat .cat-cifras { display:flex; gap:20px; margin-top:14px; }
+.cat .cat-cifras { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:14px; text-align:center; }
+.cat .cat-cifras + .cat-chips { justify-content:center; }
 .cat .cat-cifras b { display:block; font-size:22px; font-variant-numeric:tabular-nums; }
 .cat .cat-cifras span { display:block; font-size:11px; line-height:1.35; color:var(--c-gris); text-transform:uppercase; letter-spacing:.06em; }
 .cat .cat-pulsable .cat-titulo-linea { flex-wrap:nowrap; align-items:flex-start; }
