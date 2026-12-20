@@ -20,6 +20,7 @@ from app.clients.supabase import _supabase_request
 from app.clients.whatsapp import send_whatsapp_template
 from app.core.config import get_settings
 from app.core.utilidades import _normalize_phone
+from app.services import almacenamiento
 from app.services.audios import guardar_audio
 from app.services.avisos import _notificar_ejecutivo_wa
 from app.services.horarios import _dentro_horario_avisos
@@ -257,4 +258,8 @@ async def bucle_interesados() -> None:
             await revisar_silencios()
         except Exception:
             logger.exception("Interesados | error en la vuelta periódica")
+        try:
+            await almacenamiento.revisar()                       # una vez al día: aviso si el almacenamiento se acerca al límite
+        except Exception:
+            logger.exception("Almacenamiento | error al revisar")
         await asyncio.sleep(600)

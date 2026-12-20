@@ -105,6 +105,8 @@ class Settings(BaseSettings):
     avisos_interes: bool = Field(True, validation_alias=_alias("AVISOS_INTERES"))
     crear_ficha_chat: bool = Field(True, validation_alias=_alias("CREAR_FICHA_CHAT"))
     chat_asignar_a: str = Field("", validation_alias=_alias("CHAT_ASIGNAR_A"))
+    # Aviso de almacenamiento (app/services/almacenamiento.py): el límite del plan en MB (1024 = plan gratuito de Supabase). 0 = sin aviso.
+    almacenamiento_limite_mb: str = Field("1024", validation_alias=_alias("ALMACENAMIENTO_LIMITE_MB"))
     template_sin_atender_wa: str = Field("", validation_alias=_alias("TEMPLATE_SIN_ATENDER_WA"))
     template_remarketing_wa: str = Field("", validation_alias=_alias("TEMPLATE_REMARKETING_WA"))
     # Seminuevos de Buydepa (app/services/buydepa.py). Contrato público documentado: GET {BASE}/_web/apartments?page=N&pageSize=1000. La llave es OPCIONAL (cabecera X-Api-Key, solo se envía si tiene
