@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
 {% include "partials/_head.html" %}
+{% if json_ld %}<script type="application/ld+json">{{ json_ld | tojson }}</script>{% endif %}
 <link rel="stylesheet" href="/css/sitio.css" />
 </head>
 <body>

@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
 {% include "partials/_head.html" %}
+{% if json_ld %}<script type="application/ld+json">{{ json_ld | tojson }}</script>{% endif %}
 {% include "partials/_estilos_ficha.html" %}
 <style>
   .gd-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.25rem; margin-top: 1.5rem; }

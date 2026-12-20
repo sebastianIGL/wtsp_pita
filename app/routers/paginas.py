@@ -15,11 +15,11 @@ from app.core import interruptores
 from app.core.config import get_settings
 from app.services import guias as servicio_guias
 from app.services import legal
-from app.services.directorio import DirectorioNoDisponible, indice_publico, json_ld as json_ld_subsidio, obtener_subsidio, slugs_de_subsidios
+from app.services.directorio import DirectorioNoDisponible, fichas_publicas as indice_publico_o_fichas, indice_publico, json_ld as json_ld_subsidio, obtener_subsidio, slugs_de_subsidios
 from app.services.estadisticas import formatear_miles, total_clientes
 from app.services.ficha_proyecto import ORIGENES, obtener_ficha, slugs_de_proyectos_nuevos
 from app.services.seminuevos import llave_de_mapa
-from app.services.seo import PAGINAS_PUBLICAS, SITIO_URL, construir_robots, construir_sitemap
+from app.services.seo import PAGINAS_PUBLICAS, SITIO_URL, construir_llms, construir_robots, construir_sitemap, json_ld_pagina, titulo_corto
 
 logger = logging.getLogger("wtsp_pita")
 
@@ -46,7 +46,7 @@ async def page_home(request: Request):
     return templates.TemplateResponse(request, "home.html", {
         "total_clientes": total, "total_clientes_txt": formatear_miles(total) if total is not None else None,
         "active": "inicio",
-        "page_title": "QueSubsidio — Subsidios Habitacionales en Chile",
+        "page_title": "QueSubsidio: subsidios de vivienda en Chile (DS1, DS19, DS49)",
         "page_description": "Comprar tu propiedad con subsidio aún es posible. QueSubsidio acerca la vivienda a más familias chilenas con información clara sobre DS19, DS49 y DS1 T2/T3.",
         "page_path": "/",
         "supabase_needed": True,
@@ -57,9 +57,10 @@ async def page_home(request: Request):
 async def page_como_funciona(request: Request):
     return templates.TemplateResponse(request, "como-funciona.html", {
         "active": "como-funciona",
-        "page_title": "Cómo funciona — QueSubsidio",
+        "page_title": "Cómo funciona QueSubsidio: postula a un subsidio paso a paso",
         "page_description": "Conoce el proceso paso a paso para postular a un subsidio habitacional en Chile con la ayuda de QueSubsidio.",
         "page_path": "/como-funciona",
+        "json_ld": json_ld_pagina("WebPage", "Cómo funciona QueSubsidio", "/como-funciona", "Conoce el proceso paso a paso para postular a un subsidio habitacional en Chile con la ayuda de QueSubsidio."),
     })
 
 
@@ -75,7 +76,7 @@ async def page_subsidios(request: Request):
             logger.exception("Subsidios | no se pudo armar el índice del directorio: se muestra la página fija")
     return templates.TemplateResponse(request, "subsidios.html", {
         "indice": indice, "active": "subsidios",
-        "page_title": "Subsidios Habitacionales — QueSubsidio",
+        "page_title": "Subsidios habitacionales en Chile: requisitos y comparación",
         "page_description": "Conoce los subsidios DS19, DS49 y DS1 T2/T3: para quién son, qué piden y dónde verificarlos en las fuentes oficiales.",
         "page_path": "/subsidios",
     })
@@ -114,6 +115,8 @@ async def page_guias(request: Request):
         "page_title": "Guías para postular a un subsidio — QueSubsidio",
         "page_description": "Guías cortas, con fuentes oficiales, para prepararte: Registro Social de Hogares, cuenta de ahorro, subsidio adjudicado, crédito hipotecario y valor de la UF.",
         "page_path": "/guias",
+        "json_ld": json_ld_pagina("CollectionPage", "Guías para postular a un subsidio", "/guias", "Guías cortas, con fuentes oficiales, para prepararte para postular a un subsidio habitacional.",
+                                  {"mainEntity": {"@type": "ItemList", "itemListElement": [{"@type": "ListItem", "position": i, "name": g["titulo"], "url": f"{SITIO_URL}{g['ruta']}"} for i, g in enumerate(guias, 1)]}}) if guias else None,
     })
 
 
@@ -154,7 +157,7 @@ async def page_glosario(request: Request):
 async def page_viviendas(request: Request):
     return templates.TemplateResponse(request, "viviendas.html", {
         "active": "viviendas",
-        "page_title": "Viviendas con Subsidio — QueSubsidio",
+        "page_title": "Viviendas con subsidio en Chile: nuevas y semi-nuevas",
         "page_description": "Explora proyectos inmobiliarios disponibles con subsidio habitacional.",
         "page_path": "/viviendas",
     })
@@ -163,7 +166,7 @@ async def page_viviendas(request: Request):
 @router.get("/calculadora")
 async def page_calculadora(request: Request):
     """Calculadora de ahorro y pie: la página es fija (se indexa); los datos los pide el navegador a /api/calculadora/* y el cálculo ocurre allá."""
-    titulo = "Calculadora de ahorro y pie para comprar vivienda con subsidio — QueSubsidio"
+    titulo = "Calculadora de ahorro y pie para comprar con subsidio"
     descripcion = ("Calcula cuánto te falta ahorrar para el subsidio y el proyecto que te interesan (DS1, DS49, DS19), con las cifras de nuestras fichas y los datos de las inmobiliarias. "
                    "Tus cifras no se guardan.")
     return templates.TemplateResponse(request, "calculadora.html", {
@@ -181,7 +184,7 @@ async def page_calculadora(request: Request):
 @router.get("/encuentra-tu-proyecto")
 async def page_recomendador(request: Request):
     """«Encuentra tu proyecto»: el recomendador público. La página es fija (se indexa); la recomendación la pide el navegador a /api/recomendador (ver app/services/recomendador.py)."""
-    titulo = "Encuentra tu proyecto: viviendas con subsidio para tu caso — QueSubsidio"
+    titulo = "Encuentra tu proyecto: viviendas con subsidio para tu caso"
     descripcion = ("Cuéntanos tu sueldo, ahorro y subsidio y te mostramos los proyectos que mejor te calzan, con el porqué en números: dividendo estimado, ahorro, subsidio y ubicación. Gratis y referencial.")
     preguntas = [
         ("¿Esto es una evaluación de crédito o una promesa de subsidio?", "No. Es una guía referencial. QueSubsidio no es un banco ni el MINVU, no otorga créditos ni subsidios y no puede garantizar que obtengas uno. El banco confirma tu crédito y el subsidio depende de tu postulación."),
@@ -260,6 +263,22 @@ async def sitemap_xml():
     return Response(content=xml, media_type="application/xml; charset=utf-8", headers={"Cache-Control": "public, max-age=3600"})
 
 
+@router.get("/llms.txt", include_in_schema=False)
+async def llms_txt():
+    """Resumen para buscadores con IA (llmstxt.org): qué es QueSubsidio y dónde está lo importante. Las fichas de subsidios y las guías salen de lo publicado; si no se pueden leer, la sección va resumida."""
+    try:
+        subsidios = list((await indice_publico_o_fichas()).values())
+    except Exception as e:
+        logger.warning("llms.txt: no se pudieron leer las fichas de subsidios (%s)", type(e).__name__)
+        subsidios = []
+    try:
+        guias = await servicio_guias.guias_publicas()
+    except Exception as e:
+        logger.warning("llms.txt: no se pudieron leer las guías (%s)", type(e).__name__)
+        guias = []
+    return PlainTextResponse(construir_llms(subsidios, guias), media_type="text/plain; charset=utf-8", headers={"Cache-Control": "public, max-age=3600"})
+
+
 @router.get("/robots.txt", include_in_schema=False)
 async def robots_txt():
     return PlainTextResponse(construir_robots(), headers={"Cache-Control": "public, max-age=3600"})
@@ -294,9 +313,11 @@ async def page_cookies(request: Request):
 async def page_blog(request: Request):
     return templates.TemplateResponse(request, "blog.html", {
         "active": "blog",
-        "page_title": "Blog — QueSubsidio",
+        "page_title": "Blog de subsidios de vivienda: guías y novedades",
         "page_description": "Artículos, guías y novedades sobre subsidios habitacionales y el mercado inmobiliario chileno.",
         "page_path": "/blog",
+        "json_ld": json_ld_pagina("Blog", "Blog de QueSubsidio", "/blog", "Artículos, guías y novedades sobre subsidios habitacionales y el mercado inmobiliario chileno.",
+                                  {"publisher": {"@type": "Organization", "name": "QueSubsidio", "url": f"{SITIO_URL}/"}}),
     })
 
 

@@ -22,7 +22,7 @@ import httpx
 from app.clients.supabase import _supabase_request
 from app.core.cache_proyectos import _CACHE_TTL
 from app.services import uf as servicio_uf
-from app.services.seo import SITIO_URL
+from app.services.seo import SITIO_URL, titulo_corto
 
 logger = logging.getLogger("wtsp_pita")
 
@@ -213,7 +213,7 @@ def armar_ficha(s: Dict[str, Any], fuentes: Dict[int, Dict[str, Any]], problemas
         "revisado": fecha_larga(rev), "revisado_iso": rev.isoformat() if rev else None, "revisado_por": str(s.get("revisado_por") or "").strip() or None,
         "vencida": vencida, "avisos": problemas["avisos"],
         "uf": {"valor": f"{uf[0]:,.0f}".replace(",", "."), "fecha": fecha_larga(uf[1])} if uf and any(d["pesos"] for d in datos) else None,
-        "titulo": f"{nombre}: {oficial} — QueSubsidio",
+        "titulo": titulo_corto(f"{nombre}: qué es y requisitos"),             # corto, sin repetir el nombre oficial (que va en el encabezado de la página)
         "descripcion": resumen if len(resumen) <= 300 else resumen[:300].rsplit(" ", 1)[0].rstrip(",;: ") + "…",
         "robots": "noindex, follow" if vencida else "index, follow",
         "orden": s.get("orden") or 100,

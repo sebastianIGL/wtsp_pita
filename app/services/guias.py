@@ -22,7 +22,7 @@ import httpx
 from app.clients.supabase import _supabase_request
 from app.core.cache_proyectos import _CACHE_TTL
 from app.services.directorio import DIAS_REVISION, SLUG_MAX, SLUG_VALIDO, TIPOS_FUENTE, _a_fecha, _ids, es_fuente_oficial, fecha_larga, partes_de_texto
-from app.services.seo import SITIO_URL
+from app.services.seo import SITIO_URL, titulo_corto
 
 logger = logging.getLogger("wtsp_pita")
 
@@ -116,7 +116,7 @@ def armar_guia(g: Dict[str, Any], fuentes: Dict[int, Dict[str, Any]], problemas:
         "slug": g["slug"], "ruta": f"/guias/{g['slug']}", "titulo": titulo, "resumen": resumen, "partes": partes_de_texto(g.get("cuerpo")), "fuentes": lista,
         "revisado": fecha_larga(rev), "revisado_iso": rev.isoformat() if rev else None, "revisado_por": str(g.get("revisado_por") or "").strip() or None,
         "vencida": vencida, "avisos": problemas["avisos"], "orden": g.get("orden") or 100,
-        "titulo_pagina": f"{titulo} — QueSubsidio",
+        "titulo_pagina": titulo_corto(titulo),
         "descripcion": resumen if len(resumen) <= 300 else resumen[:300].rsplit(" ", 1)[0].rstrip(",;: ") + "…",
         "robots": "noindex, follow" if vencida else "index, follow",
     }
