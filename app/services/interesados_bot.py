@@ -15,6 +15,7 @@ import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
+from zoneinfo import ZoneInfo
 
 from app.clients.supabase import _supabase_request
 from app.clients.whatsapp import send_whatsapp_template
@@ -23,6 +24,7 @@ from app.core.utilidades import _normalize_phone
 from app.services import almacenamiento
 from app.services.audios import guardar_audio
 from app.services.avisos import _notificar_ejecutivo_wa
+from app.services.clientes_datos import nota_del_sistema
 from app.services.horarios import _dentro_horario_avisos
 from app.services.mensajes import insertar_mensaje
 from app.services.webhook_entrada import _lanzar
@@ -157,8 +159,35 @@ async def _destino_de_fichas() -> Optional[str]:
     return jefes[0]["id"] if jefes else None
 
 
-async def asegurar_ficha(prospecto: Dict[str, Any], telefono: str, nombre_perfil: Optional[str]) -> Optional[int]:
-    """Si la conversación no está unida a un cliente: la une al que ya tenga ese teléfono o crea su ficha. Devuelve el id (o ``None``). Nunca lanza."""
+_PRIVADO = re.compile(r"\b\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]\b|[\w.+-]+@[\w-]+\.[\w.]+|\d[\d .-]{7,}\d")
+
+
+def _recortar(texto: Any, largo: int = 140) -> str:
+    """Una línea corta, sin RUT, correos ni teléfonos (la nota la lee todo el equipo)."""
+    t = " ".join(str(texto or "").split())
+    t = _PRIVADO.sub("[dato]", t)
+    return t[:largo] + ("…" if len(t) > largo else "")
+
+
+def nota_de_ficha(primer_texto: Optional[str], cuando: datetime, referral: Optional[Dict[str, Any]] = None) -> str:
+    """La nota que queda en la ficha creada por el sistema: cuándo escribió, qué dijo y, si vino de un anuncio de Meta, de cuál. Sin eso, nadie sabe de dónde sacó el número del bot (pedido del dueño, 2026-12-20)."""
+    fecha = cuando.astimezone(ZoneInfo("America/Santiago")).strftime("%d/%m/%Y")
+    partes = [f"Ficha creada por el sistema: esta persona escribió al bot por su cuenta el {fecha} y no estaba registrada."]
+    ref = referral if isinstance(referral, dict) else {}
+    if ref:
+        titulo, enlace = _recortar(ref.get("headline") or ref.get("body"), 100), str(ref.get("source_url") or "")[:200]
+        partes.append("Llegó desde un anuncio de Meta" + (f": «{titulo}»" if titulo else "") + (f" ({enlace})" if enlace else "") + ".")
+    else:
+        partes.append("No sabemos cómo consiguió el número del bot: pregúntale de dónde lo sacó (anuncio, Instagram, una persona, la web…) y anótalo como origen de la ficha.")
+    if primer_texto and _recortar(primer_texto):
+        partes.append(f"Primer mensaje: «{_recortar(primer_texto)}».")
+    return " ".join(partes)
+
+
+async def asegurar_ficha(prospecto: Dict[str, Any], telefono: str, nombre_perfil: Optional[str], primer_texto: Optional[str] = None, cuando: Optional[datetime] = None,
+                         referral: Optional[Dict[str, Any]] = None, estado: str = "sin_contactar") -> Optional[int]:
+    """Si la conversación no está unida a un cliente: la une al que ya tenga ese teléfono o crea su ficha (con una nota de cuándo escribió, qué dijo y de qué anuncio vino, si vino de uno).
+    Devuelve el id (o ``None``). Nunca lanza."""
     try:
         if prospecto.get("cliente_id"):
             return prospecto["cliente_id"]
@@ -175,9 +204,10 @@ async def asegurar_ficha(prospecto: Dict[str, Any], telefono: str, nombre_perfil
                 return None
             nombre = " ".join(str(nombre_perfil or prospecto.get("nombre") or "").split())[:80] or "Cliente de WhatsApp"
             ficha = {"Contacto": nombre, "Rut": "", "Telefono": tel, "usuario_id": await _destino_de_fichas(), "proyecto_id": prospecto.get("proyecto_id"),
-                     "fuente": "chatbot", "medio": "whatsapp", "estado_gestion": "sin_contactar", "wtsp_habilitado": True, "primer mensaje": True}
+                     "fuente": "meta_ads" if referral else "chatbot", "medio": "whatsapp", "estado_gestion": estado, "wtsp_habilitado": True, "primer mensaje": True}
             creado = await _supabase_request("POST", "/Cliente", json={k: v for k, v in ficha.items() if v is not None}, extra_headers={"Prefer": "return=representation"})
             cliente_id = (creado[0] if isinstance(creado, list) else creado)["id"]
+            await nota_del_sistema(cliente_id, nota_de_ficha(primer_texto, cuando or datetime.now(timezone.utc), referral), autor="Sistema")
             if not prospecto.get("nombre") and nombre_perfil:
                 cambios["nombre"] = nombre
         await _supabase_request("PATCH", "/Prospecto", params={"id": f"eq.{prospecto['id']}"}, json={"cliente_id": cliente_id, **cambios}, extra_headers={"Prefer": "return=minimal"})

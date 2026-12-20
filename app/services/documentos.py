@@ -94,12 +94,17 @@ def _hoy() -> date:
     return datetime.now(ZoneInfo("America/Santiago")).date()
 
 
-def tipo_de_cliente(datos: Optional[Dict]) -> str:
-    """``dependiente`` | ``independiente`` | ``fuerza_armada``. Manda lo que haya elegido una persona del equipo (``tipo_cliente``); si no, lo que dijo el cliente en el chat (``tipo_trabajo``); si no se sabe, dependiente."""
+def tipo_conocido(datos: Optional[Dict]) -> Optional[str]:
+    """El tipo de cliente que se SABE (``None`` si no se sabe). Manda lo que haya elegido una persona del equipo (``tipo_cliente``); si no, lo que dijo el cliente en el chat (``tipo_trabajo``). Un cliente tiene un solo tipo."""
     d = datos or {}
     if d.get("tipo_cliente") in DOCUMENTOS_POR_TIPO:
         return d["tipo_cliente"]
-    return _TIPO_POR_TRABAJO.get(d.get("tipo_trabajo") or "", TIPO_POR_DEFECTO)
+    return _TIPO_POR_TRABAJO.get(d.get("tipo_trabajo") or "")
+
+
+def tipo_de_cliente(datos: Optional[Dict]) -> str:
+    """``dependiente`` | ``independiente`` | ``fuerza_armada``: el que se sabe (``tipo_conocido``) o, si no se sabe, dependiente."""
+    return tipo_conocido(datos) or TIPO_POR_DEFECTO
 
 
 def datos_de_documentos(prospecto: Optional[Dict]) -> Dict:

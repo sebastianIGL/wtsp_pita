@@ -25,6 +25,8 @@ from app.core.errors import AppError, mensaje_publico
 from app.core.permisos import puede_cotizar
 from app.core.utilidades import _normalize_phone
 from app.services import cotizacion as cz
+from app.services import tipo_cliente as tc
+from app.services.documentos import tipo_conocido
 from app.services import uf as servicio_uf
 from app.services.clientes_datos import marcar_cotizacion_enviada
 from app.services.baja_whatsapp import MSG_NO_ESCRIBIR
@@ -117,7 +119,7 @@ async def _prospecto(telefono: Optional[str]) -> Optional[Dict[str, Any]]:
     if not telefono:
         return None
     try:
-        filas = await _supabase_request("GET", "/Prospecto", params={"telefono_e164": f"eq.{telefono}", "select": "id,ultimo_entrante_en,opt_out", "limit": "1"}) or []
+        filas = await _supabase_request("GET", "/Prospecto", params={"telefono_e164": f"eq.{telefono}", "select": "id,ultimo_entrante_en,opt_out,datos", "limit": "1"}) or []
         return filas[0] if filas else None
     except Exception:
         logger.warning("Cotizar | no se pudo leer el prospecto para saber si WhatsApp está disponible")
@@ -145,7 +147,8 @@ async def api_ver_cotizacion(cliente_id: int, request: Request):
         abierta = ventana_abierta((prospecto or {}).get("ultimo_entrante_en"))
         wa = {"destino": telefono, "disponible": bool(telefono) and abierta,
               "motivo": None if (telefono and abierta) else (MSG_SIN_TELEFONO if not telefono else MSG_FUERA_DE_VENTANA)}
-        return {"tipos_cliente": [{"valor": k, "nombre": v[0], "documentos": cz.textos_documentos(k)} for k, v in cz.DOCUMENTOS_POR_TIPO.items()], "cotizacion": cot, "resumen": cz.filas_resumen(cot), "otros": cz.otros_costos(cot), "archivo": cz.nombre_archivo(cot),
+        return {"tipo_cliente": tipo_conocido((prospecto or {}).get("datos")),            # el que ya se sabe de este cliente (uno solo): la ventana lo deja elegido
+                "tipos_cliente": [{"valor": k, "nombre": v[0], "documentos": cz.textos_documentos(k)} for k, v in cz.DOCUMENTOS_POR_TIPO.items()], "cotizacion": cot, "resumen": cz.filas_resumen(cot), "otros": cz.otros_costos(cot), "archivo": cz.nombre_archivo(cot),
                 "canales": {"correo": {"destino": cot["cliente"].get("correo"), "disponible": True}, "whatsapp": wa}, "historial": await _historial(cliente_id)}
     except Exception as e:
         return Response(content=mensaje_publico(e, "api_ver_cotizacion"), status_code=e.status_code if isinstance(e, AppError) else 500, media_type="text/plain")
@@ -250,6 +253,7 @@ async def api_cotizar(cliente_id: int, request: Request):
             return Response(content="Escribe un correo válido para enviar la cotización.", status_code=400, media_type="text/plain")
 
         cot = await _armar(cliente_id, perfil, **_opciones(body))
+        await tc.guardar_sin_fallar(cliente_id, (cot.get("documentos") or {}).get("tipo"), perfil.get("nombre"))          # el tipo elegido queda en la ficha
         pdf = cz.generar_pdf(cot)
         resultados: Dict[str, Dict[str, Any]] = {}
         if "correo" in canales:

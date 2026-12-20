@@ -111,6 +111,11 @@
     html:not(.dark) .doc-drop { border-color:#cbd5e1; background:#f8fafc; }
     html:not(.dark) .doc-drop:hover, html:not(.dark) .doc-drop.has-file { border-color:#0ea5e9; background:#f0f9ff; }
     .doc-drop input[type=file] { position:absolute; inset:0; opacity:0; cursor:pointer; }
+    /* Lo que se pide a este tipo de cliente va destacado (ámbar mientras falta, verde cuando ya está) */
+    html .doc-drop.doc-requerido { border-color:#f59e0b; }
+    html .doc-drop.doc-requerido::after { content:'Requerido'; position:absolute; top:-9px; right:12px; padding:0 8px; border-radius:999px; font-size:10px; font-weight:600; line-height:18px; background:#f59e0b; color:#1c1917; pointer-events:none; }
+    html .doc-drop.doc-requerido.has-file { border-color:#10b981; }
+    html .doc-drop.doc-requerido.has-file::after { content:'Requerido ✓'; background:#10b981; color:#fff; }
     .eval-avatar { width:56px; height:56px; border-radius:16px; display:flex; align-items:center; justify-content:center; font-size:22px; font-weight:700; flex-shrink:0; background:linear-gradient(135deg,#0ea5e9,#6366f1); color:#fff; }
     .info-chip { display:inline-flex; align-items:center; gap:6px; font-size:11px; padding:4px 10px; border-radius:20px; font-weight:500; }
     .dark .info-chip { background:#1e293b; color:#94a3b8; }
@@ -3160,6 +3165,8 @@ function _dibujarCotizacion(d) {
   document.getElementById('cot-subtitulo').textContent = [cot.proyecto.nombre, cot.tipologia.nombre, cot.proyecto.entrega].filter(Boolean).join(' · ')
   const sel = document.getElementById('cot-tipo')
   sel.innerHTML = '<option value="">Elige…</option>' + (d.tipos_cliente || []).map(x => `<option value="${esc(x.valor)}">${esc(x.nombre)}</option>`).join('')
+  const guardado = (d.tipos_cliente || []).some(x => x.valor === d.tipo_cliente) ? d.tipo_cliente : ''          // el tipo que ya tiene el cliente (uno solo) queda elegido; si no se sabe, se elige a mano
+  if (guardado) sel.value = guardado
   _dibujarMontosCotizacion(d)
   _cotListo = true
   document.getElementById('cot-uf').textContent = cot.uf ? `UF usada: $${new Intl.NumberFormat('es-CL').format(Math.round(cot.uf.valor))}` : 'Sin valor de la UF: la cotización sale solo en UF'
@@ -3175,6 +3182,7 @@ function _dibujarCotizacion(d) {
   h.textContent = d.historial.length ? 'Antes: ' + d.historial.map(x => `${x.canal === 'correo' ? 'correo' : 'WhatsApp'} a ${x.destino} (${x.estado === 'enviada' ? 'enviada' : 'con error'}${x.creado_en ? ', ' + String(x.creado_en).slice(0, 10) : ''}${x.usuario_nombre ? ', ' + x.usuario_nombre : ''})`).join(' · ') : ''
   _cotVer('cot-contenido')
   actualizarBtnCotizar()
+  if (guardado) _recalcularCotizacion()                                    // con el tipo ya elegido, la lista de documentos sale desde el primer momento
 }
 
 function _cotCanales() {
@@ -3712,6 +3720,7 @@ function evalSoloEjecutivo(email) {
 }
 let _evalTipoCliente = 'dependiente'   // dependiente | independiente | fuerza_armada: el mismo que usa el bot (los documentos son los de la lista de «Cotizar»)
 let _evalTieneRsh = null, _evalAhorroOk = null
+let _evalTipoGuardado = null          // el tipo que ya está guardado en la ficha del cliente (null: nunca se guardó)
 let _evalConCodeudor = false
 let _enviandoEvaluacion = false
 // Documentos del titular por tipo de cliente (los espacios son los de TIPOS_DOC). Es la MISMA lista que usan el bot y «Cotizar» (DOCUMENTOS_POR_TIPO en app/services/documentos.py):
@@ -3738,9 +3747,20 @@ async function onTipoClienteChange(tipo) {
   _evalTipoCliente = SLOTS_POR_TIPO[tipo] ? tipo : 'dependiente'
   actualizarDocsRequeridosUI()
   actualizarBtnEval()
-  const id = _evalClienteId
-  try { await api('PUT', `/api/clientes/${id}/tipo-cliente`, { tipo: _evalTipoCliente }) }
-  catch (e) { if (id === _evalClienteId) toast('⚠️ No se pudo guardar el tipo de cliente: ' + e.message, 'error') }
+  await guardarTipoClienteEval()
+}
+// El tipo queda en la ficha (uno solo por cliente, se puede cambiar cuando se quiera): al elegirlo y al guardar o enviar a evaluar. Si ya está guardado, no hace nada. Devuelve false si no se pudo.
+async function guardarTipoClienteEval() {
+  const id = _evalClienteId, tipo = _evalTipoCliente
+  if (id == null || tipo === _evalTipoGuardado) return true
+  try {
+    await api('PUT', `/api/clientes/${id}/tipo-cliente`, { tipo })
+    if (id === _evalClienteId) _evalTipoGuardado = tipo
+    return true
+  } catch (e) {
+    if (id === _evalClienteId) toast('⚠️ No se pudo guardar el tipo de cliente: ' + e.message, 'error')
+    return false
+  }
 }
 
 // Al abrir la evaluación: el tipo que ya tiene el cliente (el que corrigió el equipo, o el que dijo en el chat) y lo que se sabe de su RSH y ahorro
@@ -3752,6 +3772,7 @@ async function cargarTipoClienteEval() {
     if (id !== _evalClienteId || !ctx || !ctx.tiene_prospecto) return
     const blob = (ctx.datos && typeof ctx.datos === 'object') ? ctx.datos : {}
     _evalTipoCliente = SLOTS_POR_TIPO[blob.tipo_cliente] ? blob.tipo_cliente : (_TIPO_POR_TRABAJO[blob.tipo_trabajo] || 'dependiente')
+    _evalTipoGuardado = SLOTS_POR_TIPO[blob.tipo_cliente] ? blob.tipo_cliente : null
     _evalTieneRsh = typeof ctx.tiene_rsh === 'boolean' ? ctx.tiene_rsh : null
     _evalAhorroOk = typeof ctx.ahorro_ok === 'boolean' ? ctx.ahorro_ok : null
     document.getElementById('eval-tipo-cliente').value = _evalTipoCliente
@@ -3834,6 +3855,8 @@ function actualizarDocsRequeridosUI() {
   document.getElementById('eval-docs-hint').textContent =
     `Adjunta los ${n} documentos para solicitar la pre-evaluación bancaria.`
   // Se ven los espacios de este tipo de cliente (con «no requerido» si hoy no se piden) y, aunque no sean de su tipo, los que ya tienen un documento o un archivo elegido
+  const requeridos = new Set([...titular, ...(_evalConCodeudor ? _docsCodeudor() : [])])
+  for (const i of TODOS_LOS_SLOTS) document.getElementById(`drop-${i}`)?.classList.toggle('doc-requerido', requeridos.has(i))          // lo que se pide va destacado
   const delTipo = SLOTS_POR_TIPO[_evalTipoCliente] || SLOTS_POR_TIPO.dependiente
   for (const i of [1, 2, 3, 4, 5, 6, 13, 14, 15, 16, 17, 18, 19, 20]) {
     const tiene = !!_evalDocsSeleccionados[i]
@@ -3849,7 +3872,7 @@ async function abrirEvaluacion(id) {
 
   _evalClienteId = id
   _evalDocsSeleccionados = {}
-  _evalTipoCliente = 'dependiente'; _evalTieneRsh = null; _evalAhorroOk = null
+  _evalTipoCliente = 'dependiente'; _evalTieneRsh = null; _evalAhorroOk = null; _evalTipoGuardado = null
   document.getElementById('eval-tipo-cliente').value = 'dependiente'
   _mostrarCodeudor(false)
   _limpiarCodeudorEval()
@@ -4281,6 +4304,7 @@ async function enviarEvaluacion() {
   btn.disabled = true
 
   if (!(await guardarCodeudorEval())) { btn.disabled = false; actualizarBtnEval(); return }       // quién es el codeudor (o quitarlo)
+  await guardarTipoClienteEval()                                                                  // y el tipo de cliente (si falla avisa, pero no frena el guardado de los documentos)
 
   // Siempre guardar archivos pendientes antes de cualquier acción
   const slots = TODOS_LOS_SLOTS

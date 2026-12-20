@@ -81,7 +81,7 @@ async def _procesar_webhook(msg: Dict, es_reintento: bool = False, responder: bo
         texto_llegado = ((msg.get("text") or {}).get("body") or "").strip() if msg_type == "text" else ""
         if prospecto and not prospecto.get("cliente_id") and msg_type in ("text", "image", "document", "audio") and not ib.es_contestador(texto_llegado) and not ib.rechaza(texto_llegado) \
                 and from_number != _normalize_phone(get_settings().admin_notify_phone or ""):
-            await asyncio.shield(_lanzar(ib.asegurar_ficha(prospecto, from_number, msg.get("_nombre_perfil"))))
+            await asyncio.shield(_lanzar(ib.asegurar_ficha(prospecto, from_number, msg.get("_nombre_perfil"), texto_llegado, None, msg.get("referral"))))
             if prospecto.get("proyecto_id") and not proyecto:
                 proyecto = await obtener_proyecto_por_id(prospecto["proyecto_id"])
 

@@ -26,6 +26,7 @@ from app.services.evaluacion_email import CONDICION_LABEL, _enviar_email_evaluac
 from app.services import codeudor as cod
 from app.services import evaluacion_programada as ep
 from app.services import renta
+from app.services import tipo_cliente
 from app.services import seminuevos as sn
 from app.services import recordatorios
 from app.services.prospectos import actualizar_datos_prospecto, upsert_prospecto
@@ -238,11 +239,10 @@ async def api_guardar_tipo_cliente(cliente_id: int, request: Request):
         tipo = (cuerpo.get("tipo") or "").strip() if isinstance(cuerpo, dict) else ""
         if tipo not in DOCUMENTOS_POR_TIPO:
             return Response(content="Elige el tipo de cliente de la lista.", status_code=400)
-        prospecto = await _obtener_o_crear_prospecto(cliente_id)
-        if not prospecto:
+        guardado = await tipo_cliente.guardar(cliente_id, tipo, perfil.get("nombre"))
+        if not guardado:
             return Response(content="Cliente no encontrado o sin teléfono", status_code=404)
-        await actualizar_datos_prospecto(prospecto["id"], {"tipo_cliente": tipo})
-        return {"ok": True, "tipo": tipo}
+        return {"ok": True, "tipo": tipo, "cambio": guardado["cambio"]}
     except Exception as e:
         return respuesta_error(e, contexto="api_guardar_tipo_cliente")
 
