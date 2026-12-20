@@ -1458,7 +1458,6 @@ function actualizarStats() {
 // 'activo'     → plantilla enviada hace < 24h, O cliente respondió, O sin info de timing
 // 'timido'     → plantilla enviada > 24h y sin respuesta posterior
 const _EG_MAP = {                    // orden pedido por el dueño (2026-12-20); las claves son las de la base
-  '':              { label: 'Sin estado',     cls: 'eg-sin-estado'  },
   sin_contactar:   { label: 'Nuevo',          cls: 'eg-sin-contactar' },
   primer_wtsp:     { label: 'Contactado',     cls: 'eg-primer-wtsp' },
   interesado:      { label: 'Interesado',     cls: 'eg-interesado'  },
@@ -1475,9 +1474,13 @@ const _EG_MAP = {                    // orden pedido por el dueño (2026-12-20);
   descartado:      { label: 'Rechazado',      cls: 'eg-descartado'  },
 }
 // Estados que ya no se ofrecen: un cliente que todavía los tiene se ve (y se guarda) como el que los reemplazó. Los mismos que ``ESTADOS_ANTIGUOS`` del servidor.
+// No existe «Sin estado» (decisión del dueño, 2026-12-20): quien no tiene ninguno se ve como «Contactado» si ya hubo conversación y como «Nuevo» si no (misma regla que las columnas).
 const _ESTADOS_ANTIGUOS = { primer_llamado: 'primer_wtsp', sin_rsh: 'interesado', creando_rsh: 'interesado' }
 function _ponerEstadosAlDia(lista) {
-  lista.forEach(c => { if (_ESTADOS_ANTIGUOS[c.estado_gestion]) c.estado_gestion = _ESTADOS_ANTIGUOS[c.estado_gestion] })
+  lista.forEach(c => {
+    if (!c.estado_gestion) c.estado_gestion = computeFunnelGroup(c) === 'sin_enviar' ? 'sin_contactar' : 'primer_wtsp'
+    else if (_ESTADOS_ANTIGUOS[c.estado_gestion]) c.estado_gestion = _ESTADOS_ANTIGUOS[c.estado_gestion]
+  })
   return lista
 }
 // «Contactar a futuro» sin fecha se olvida: al elegirlo se abre el recordatorio (es opcional: se puede cerrar sin poner nada).
@@ -1488,11 +1491,11 @@ function _ofrecerRecordatorio(c) {
   abrirRecordatorio(c.id, c.Contacto, c.recordatorio_at)
   toast('¿Cuándo lo vuelves a contactar? Puedes poner una fecha (opcional).', 'success')
 }
-function _egClass(val) { return (_EG_MAP[val || ''] || _EG_MAP['']).cls }
+function _egClass(val) { return (_EG_MAP[val] || _EG_MAP.sin_contactar).cls }
 
 // ── Filtro multi-select de "Estado gestión" ────────
 const _ESTADOS_GESTION_FILTRO = Object.entries(_EG_MAP).map(([val, info]) => ({
-  value: val === '' ? '__sin_estado__' : val,
+  value: val,
   label: info.label,
 }))
 // Por defecto se excluyen "No interesado" y "Rechazado"
@@ -1655,7 +1658,7 @@ function _msDate(val) {
 }
 
 // ¿Está en un estado que el filtro «Estado gestión» normalmente esconde? (solo se ve cuando se busca por nombre, RUT o teléfono)
-function _ocultoPorEstado(c) { return _filtroEstadoGestionSet.size > 0 && !_filtroEstadoGestionSet.has(c.estado_gestion || '__sin_estado__') }
+function _ocultoPorEstado(c) { return _filtroEstadoGestionSet.size > 0 && !_filtroEstadoGestionSet.has(c.estado_gestion || 'sin_contactar') }
 function _claseCompra(c) { return c.estado_gestion === 'compra' ? ' fila-compra' : '' }          // quien compró va con una línea verde alrededor
 const _AVISO_OCULTO = 'Este cliente está en un estado que normalmente no se muestra; aparece porque lo buscaste'
 
@@ -1679,7 +1682,7 @@ function clientesFiltrados(incluirCerrados = false) {
       const matchUsuario    = !filtroUsuario    || c.usuario_id === filtroUsuario
       const matchEstadoConv = !filtroEstadoConv || computeFunnelGroup(c) === filtroEstadoConv
       const matchEstadoGestion = _filtroEstadoGestionSet.size === 0
-        || _filtroEstadoGestionSet.has(c.estado_gestion || '__sin_estado__')
+        || _filtroEstadoGestionSet.has(c.estado_gestion || 'sin_contactar')
         || (incluirCerrados && _EG_EXCLUIDOS_DEFECTO.has(c.estado_gestion))
         || !!q.trim()                                           // buscando a alguien: aparece aunque esté en un estado que normalmente no se muestra (se ve con línea punteada)
       return matchQ && matchP && matchUsuario && matchEstadoConv && matchEstadoGestion
@@ -2060,7 +2063,7 @@ function haceTexto(iso, ahora = new Date()) {
 function etapaDe(c) {
   const eg = c.estado_gestion || ''
   if (['interesado', 'enviando_docs', 'por_evaluar', 'cotizacion_enviada', 'contactar_futuro', 'en_evaluacion', 'aprobado', 'compra', 'cierre_perdido', 'no_interesado', 'no_califica', 'descartado'].includes(eg)) return eg
-  if (['primer_wtsp', 'primer_llamado', 'sin_rsh', 'creando_rsh'].includes(eg)) return 'contactado'     // «Nuevo» y «Sin estado» no deciden: manda lo que ya pasó por WhatsApp
+  if (['primer_wtsp', 'primer_llamado', 'sin_rsh', 'creando_rsh'].includes(eg)) return 'contactado'     // «Nuevo» no decide: manda lo que ya pasó por WhatsApp
   return computeFunnelGroup(c) === 'sin_enviar' ? 'nuevo' : 'contactado'
 }
 
@@ -2532,7 +2535,7 @@ function _dibujarSeleccion() {
     ${total > n ? `<button type="button" onclick="seleccionarTodosLosDeLaLista()" class="ld-bk">Seleccionar los ${total.toLocaleString('es-CL')} de esta lista</button>` : ''}
     ${_puedeChatbot() ? '<button type="button" onclick="accionMasiva(\'plantilla\')" class="ld-bk">Enviar plantilla WhatsApp</button>' : ''}
     ${_puedeCotizar() ? '<button type="button" onclick="cotizarSeleccion()" class="ld-bk" title="Cotiza a todos los marcados (revisa antes de enviar)">Enviar cotización</button>' : ''}
-    <label class="ld-bk">Cambiar etapa <select onchange="accionMasiva('etapa', this.value); this.value=''" aria-label="Cambiar el estado de gestión de los seleccionados"><option value="">…</option>${Object.entries(_EG_MAP).map(([k, d]) => k === '' ? '' : `<option value="${esc(k)}">${esc(d.label)}</option>`).join('')}<option value="__sin__">Sin estado</option></select></label>
+    <label class="ld-bk">Cambiar etapa <select onchange="accionMasiva('etapa', this.value); this.value=''" aria-label="Cambiar el estado de gestión de los seleccionados"><option value="">…</option>${Object.entries(_EG_MAP).map(([k, d]) => `<option value="${esc(k)}">${esc(d.label)}</option>`).join('')}</select></label>
     ${admin ? `<label class="ld-bk">Asignar ejecutivo <select onchange="accionMasiva('asignar', this.value); this.value=''" aria-label="Asignar los seleccionados a un ejecutivo"><option value="">…</option>${_usuariosParaClientes(clientes.filter(c => _seleccionLeads.has(c.id))).map(u => `<option value="${esc(u.id)}">${esc(u.nombre)}</option>`).join('')}<option value="__sin__">Sin asignar</option></select></label>` : ''}
     <label class="ld-bk">Programar recordatorio <input type="date" onchange="accionMasiva('recordatorio', this.value); this.value=''" aria-label="Programar un recordatorio para los seleccionados"></label>
     <button type="button" onclick="abrirDescarga('seleccion')" class="ld-bk" title="Descarga a los seleccionados en Excel o CSV">Descargar…</button>
@@ -2551,8 +2554,8 @@ async function accionMasiva(tipo, valor) {
   let cambio, texto
   if (tipo === 'etapa') {
     if (!valor) return
-    cambio = { estado_gestion: valor === '__sin__' ? null : valor }
-    texto = `pasar a «${valor === '__sin__' ? 'Sin estado' : (_EG_MAP[valor] || {}).label}»`
+    cambio = { estado_gestion: valor }
+    texto = `pasar a «${(_EG_MAP[valor] || {}).label}»`
   } else if (tipo === 'asignar') {
     if (!valor) return
     cambio = { usuario_id: valor === '__sin__' ? null : valor }
@@ -2616,7 +2619,7 @@ function _tarjeta(c, x) {
     <div class="text-xs sidebar-text mt-0.5">${esc(c.tipologia_nombre || 'Sin tipología')}${ahorro ? ' · Ahorro ' + esc(ahorro) : ''}</div>
     ${_temperaturaDe(c) != null && c.temperatura_motivo ? `<div class="ld-motivo">${esc(c.temperatura_motivo)}</div>` : ''}
     <div class="flex flex-wrap items-center gap-1.5 mt-2">
-      ${ev && ev !== e ? `<span class="ld-chip-mini eg-badge ${_egClass(ev)}">${esc((_EG_MAP[ev] || _EG_MAP['']).label)}</span>` : ''}
+      ${ev && ev !== e ? `<span class="ld-chip-mini eg-badge ${_egClass(ev)}">${esc((_EG_MAP[ev] || _EG_MAP.sin_contactar).label)}</span>` : ''}
       ${l.fuente ? `<span class="ld-chip-mini ld-chip-gris">${esc(l.fuente)}</span>` : ''}
       ${d.clave ? `<span class="ld-chip-mini ld-docs ld-docs-${d.clave}">Docs ${esc(d.texto.toLowerCase())}</span>` : ''}
       ${c.usuario_id ? `<span class="ld-avatar" title="${esc(_nombreUsuario(c.usuario_id))}">${esc(_iniciales(_nombreUsuario(c.usuario_id)))}</span>` : ''}
@@ -2695,7 +2698,7 @@ function _fichaTarjeta(c, x) {
   const p = proyectos.find(y => y.id === c.proyecto_id)
   const tel = c.Telefono ? (_urlWsp(c.Telefono) ? `<a href="${esc(_urlWsp(c.Telefono))}" target="_blank" rel="noopener noreferrer" class="text-emerald-500 hover:underline">${esc(c.Telefono)}</a>` : esc(c.Telefono)) : ''
   const correo = (c.Correo || c.email) ? `<a href="mailto:${encodeURIComponent(c.Correo || c.email)}" class="text-sky-500 hover:underline">${esc(c.Correo || c.email)}</a>` : ''
-  const eg = _EG_MAP[c.estado_gestion || ''] || _EG_MAP['']
+  const eg = _EG_MAP[c.estado_gestion] || _EG_MAP.sin_contactar
   const px = proximaDe(c, x.hoy)
   const filas = [['RUT', c.Rut], ['Teléfono', tel, true], ['Correo', correo, true], ['Proyecto', p ? p.nombre : ''], ['Tipología', c.tipologia_nombre], ['Etapa', c.etapa_nombre],
     ['Estado', `<span class="eg-badge ${eg.cls}">${esc(eg.label)}</span>`, true], ['Sujeto de crédito', _chipCredito(c) ? `<span class="inline-flex items-center gap-2">${_chipCredito(c)}<span class="text-xs">${esc(c.credito_motivo || '')}</span></span>` : '', true], ['Sueldo requerido', _sueldoRequerido(c)], ['Antigüedad laboral', _antiguedadTexto(c)], ['Deudas', _deudasTexto(c)],

@@ -117,7 +117,7 @@ async def evaluar(clientes: List[Dict[str, Any]], ahora: Optional[datetime] = No
         protegido = c.get("estado_gestion") in ESTADOS_NO_REASIGNABLES          # en proceso avanzado o ya compró: no se reasigna (volvería a «Sin contactar»)
         if not protegido and ultima is not None and ultima <= limite:          # sin ninguna fecha no se puede comprobar que pasaron 7 días: en la duda, no se reasigna
             razones.append(f"sin cambios hace {dias} días")
-        salida[cid] = {"reasignable": bool(razones), "razones": razones, "dias_sin_cambios": dias, "ultimo_cambio": ultima.isoformat() if ultima else None, "estado": c.get("estado_gestion") or None}
+        salida[cid] = {"reasignable": bool(razones), "razones": razones, "dias_sin_cambios": dias, "ultimo_cambio": ultima.isoformat() if ultima else None, "estado": c.get("estado_gestion") or ("primer_wtsp" if c.get("primer_wtsp_en") else "sin_contactar")}
         if protegido:
             salida[cid]["protegido"] = True
     return salida

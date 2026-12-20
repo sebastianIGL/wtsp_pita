@@ -30,7 +30,7 @@ LOTE_TELEFONOS = 250
 FORMATOS = ("xlsx", "csv")
 TZ = ZoneInfo("America/Santiago")
 
-ESTADOS = {"": "Sin estado", "sin_contactar": "Nuevo", "primer_llamado": "Contactado", "primer_wtsp": "Contactado", "interesado": "Interesado", "sin_rsh": "Sin RSH", "creando_rsh": "Creando RSH",
+ESTADOS = {"sin_contactar": "Nuevo", "primer_llamado": "Contactado", "primer_wtsp": "Contactado", "interesado": "Interesado", "sin_rsh": "Sin RSH", "creando_rsh": "Creando RSH",
            "enviando_docs": "Enviando docs", "por_evaluar": "Enviar a evaluar", "en_evaluacion": "En evaluación", "aprobado": "Aprobado", "cotizacion_enviada": "Cotización enviada", "contactar_futuro": "Contactar a futuro", "compra": "Cierre ganado",
            "no_interesado": "No interesado", "no_califica": "No califica", "cierre_perdido": "Cierre perdido", "descartado": "Rechazado"}
 FUENTES = {"meta_ads": "Meta Ads", "chatbot": "Chatbot", "formulario_web": "Formulario web", "referido": "Referido", "excel": "Excel", "manual": "Manual", "otro": "Otro"}
@@ -112,6 +112,12 @@ async def _bajas(clientes: List[Dict[str, Any]]) -> Dict[str, bool]:
     return salida
 
 
+def nombre_estado(c: Dict[str, Any]) -> str:
+    """El nombre del estado como se ve en el CRM. No existe «Sin estado»: quien no tiene ninguno es «Contactado» si ya se le escribió (o escribió) y «Nuevo» si no."""
+    conversado = c.get("primer_wtsp_en") or c.get("ultimo_entrante_en")
+    return ESTADOS.get(c.get("estado_gestion") or ("primer_wtsp" if conversado else "sin_contactar"), ESTADOS["sin_contactar"])
+
+
 async def _nombres(ruta: str, clave: str = "id") -> Dict[str, str]:
     try:
         filas = await leer_en_paginas(ruta, {"select": f"{clave},nombre", "order": f"{clave}.asc"}, maximo=20000)
@@ -133,7 +139,7 @@ async def construir(perfil: Dict[str, Any], ids: List[int], incluir_baja: bool =
     for c in visibles:
         fila: List[Any] = [
             (c.get("Contacto") or "").strip(), str(c.get("Telefono") or "").strip(), _telefono_wsp(c.get("Telefono")), (c.get("Correo") or c.get("email") or "").strip(), (c.get("Rut") or "").strip(),
-            proyectos.get(str(c.get("proyecto_id")), ""), c.get("tipologia_nombre") or "", ESTADOS.get(c.get("estado_gestion") or "", ESTADOS[""]), usuarios.get(str(c.get("usuario_id")), "") if c.get("usuario_id") else "",
+            proyectos.get(str(c.get("proyecto_id")), ""), c.get("tipologia_nombre") or "", nombre_estado(c), usuarios.get(str(c.get("usuario_id")), "") if c.get("usuario_id") else "",
             FUENTES.get(c.get("fuente") or "", ""), _fecha(c.get("creado_en")), _numero(c.get("temperatura")), _numero(c.get("ahorro_uf")), _fecha_sin_zona(c.get("recordatorio_at"))]
         if incluir_baja:
             fila.append("Sí" if bajas.get(_normalize_phone(c.get("Telefono") or "")) else "No")

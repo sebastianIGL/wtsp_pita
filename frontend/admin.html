@@ -1069,7 +1069,7 @@
     const cuenta = e => lista.filter(f => f.atencion.estado === e).length
     document.getElementById('int-resumen').innerHTML = `<span style="color:#dc2626">● ${cuenta('rojo')} con +48 h sin atender</span> · <span style="color:#d97706">● ${cuenta('amarillo')} con +24 h</span> · <span style="color:#059669">● ${cuenta('atendido')} atendidos</span>`
     const solicitan = _intPestana === 'solicitan'
-    const filas = lista.map(f => `<tr class="trow border-b align-top"><td class="px-4 py-3 val-text"><b>${esc(f.cliente)}</b><span class="block text-xs sidebar-text">${esc(_INT_ESTADOS[f.estado_gestion] || f.estado_gestion || 'Sin estado')}${f.temperatura != null ? ' · temp. ' + esc(f.temperatura) : ''}${f.cerrado ? ' · cerrado' : ''}</span></td>
+    const filas = lista.map(f => `<tr class="trow border-b align-top"><td class="px-4 py-3 val-text"><b>${esc(f.cliente)}</b><span class="block text-xs sidebar-text">${esc(_INT_ESTADOS[f.estado_gestion] || f.estado_gestion || 'Contactado')}${f.temperatura != null ? ' · temp. ' + esc(f.temperatura) : ''}${f.cerrado ? ' · cerrado' : ''}</span></td>
         <td class="px-4 py-3 val-text">${esc(f.proyecto)}</td><td class="px-4 py-3 val-text">${esc(f.ejecutivo)}</td>
         <td class="px-4 py-3 whitespace-nowrap val-text">${solicitan ? `${f.pidio_en_aproximada ? '≈ ' : ''}${esc(_intFecha(f.pidio_en))}<span class="block text-xs sidebar-text">${esc(_intHace(f.pidio_en))}${f.pidio_en_aproximada ? ' · fecha aproximada' : ''}</span>` : `${esc(_intFecha(f.ultimo_documento))}<span class="block text-xs sidebar-text">${esc(_intHace(f.ultimo_documento))}</span>`}</td>
         <td class="px-4 py-3">${_intDocs(f.documentos)}</td><td class="px-4 py-3">${_intAtencion(f.atencion)}</td></tr>`).join('')
