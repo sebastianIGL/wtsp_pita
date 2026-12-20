@@ -22,7 +22,7 @@ from app.services import gasto
 from app.services.bot.contexto import _construir_mind, _resumir_proyecto
 from app.services.bot.prompts import PASOS_CONFIG
 from app.services.bot.respuesta import _interpretar_respuesta
-from app.services.documentos import _CAMPOS_CALIFICACION, _lista_documentos_requeridos_texto, resumen_documentos
+from app.services.documentos import _CAMPOS_CALIFICACION, _lista_documentos_requeridos_texto, datos_de_documentos, resumen_documentos
 from app.services import renta
 from app.services import seminuevos as sn
 from app.services import tipologias_venta as tv
@@ -116,10 +116,11 @@ async def generar_respuesta_ia(
         estac_texto = "no disponible"
 
     # Lista estática de documentos requeridos (mismos nombres/cantidades que valida el backend)
-    lista_documentos_requeridos = _lista_documentos_requeridos_texto(datos)
+    datos_docs = datos_de_documentos(prospecto)           # + el tipo de cliente que dijo en el chat
+    lista_documentos_requeridos = _lista_documentos_requeridos_texto(datos_docs)
 
     # Estado de documentos para el paso ESPERA_DOCS (condicional según calificación)
-    estado_documentos = resumen_documentos(docs_recibidos or [], datos)
+    estado_documentos = resumen_documentos(docs_recibidos or [], datos_docs)
     _estado_lineas = estado_documentos.split("\n")
     docs_recibidos_txt = _estado_lineas[0].replace("Recibidos: ", "") if _estado_lineas else "(ninguno)"
     docs_pendientes_txt = _estado_lineas[1].replace("Pendientes: ", "") if len(_estado_lineas) > 1 else "(ninguno)"

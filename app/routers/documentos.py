@@ -20,7 +20,7 @@ from app.core.permisos import _solo_admin
 from app.core.utilidades import _normalize_phone
 from app.services.avisos import _notificar_recordatorio_estado
 from app.services.clientes_datos import marcar_en_evaluacion, nota_del_sistema
-from app.services.documentos import _CAMPOS_CALIFICACION, documentos_pendientes
+from app.services.documentos import _CAMPOS_CALIFICACION, DOCUMENTOS_POR_TIPO, datos_de_documentos, documentos_pendientes
 from app.services.documentos_prospecto import descartar_documento, falta_columna_descartado, insertar_documento, leer_documentos, obtener_documentos_prospecto, restaurar_documento
 from app.services.evaluacion_email import CONDICION_LABEL, _enviar_email_evaluacion
 from app.services import codeudor as cod
@@ -133,6 +133,8 @@ TIPOS_VALIDOS = {
     "antiguedad_laboral", "libreta_ahorro", "informe_deudas", "otro",
     "cedula_complementador", "liquidaciones_complementador",
     "certificado_afp_complementador", "antiguedad_laboral_complementador", "informe_deudas_complementador",
+    "certificado_rsh", "carpeta_tributaria_sii", "declaracion_anual_impuestos",
+    "carpeta_tributaria_personal", "formulario_29", "pago_f29", "inicio_actividades", "aceptacion_declaraciones",
 }
 
 
@@ -146,7 +148,12 @@ TIPOS_DOCUMENTO_RECLASIFICABLES: Dict[str, str] = {
     "liquidacion_sueldo":           "Liquidación de sueldo",
     "antiguedad_laboral":           "Antigüedad laboral",
     "carpeta_tributaria_sii":       "Carpeta tributaria SII",
-    "declaracion_anual_impuestos":  "Declaración anual de impuestos",
+    "declaracion_anual_impuestos":  "Declaraciones anuales de impuesto (F22)",
+    "carpeta_tributaria_personal":  "Carpeta tributaria de persona natural",
+    "formulario_29":                "Formularios 29 (últimos 12 meses)",
+    "pago_f29":                     "Pagos de F29 (últimos 6 meses)",
+    "inicio_actividades":           "Inicio de actividades en el SII",
+    "aceptacion_declaraciones":     "Aceptación de las declaraciones anuales",
     "libreta_ahorro":               "Cartola / libreta de ahorro",
     "cedula_complementador":               "Cédula del complementador",
     "liquidaciones_complementador":        "Liquidaciones del complementador",
@@ -176,7 +183,7 @@ async def api_reclasificar_documento(cliente_id: int, doc_id: str, request: Requ
             "GET", "/Prospecto",
             params={
                 "cliente_id": f"eq.{cliente_id}",
-                "select": "id,paso,nombre," + ",".join(_CAMPOS_CALIFICACION),
+                "select": "id,paso,nombre,datos," + ",".join(_CAMPOS_CALIFICACION),
                 "limit": "1",
             },
         ) or []
@@ -199,7 +206,7 @@ async def api_reclasificar_documento(cliente_id: int, doc_id: str, request: Requ
         )
 
         docs_recibidos     = await obtener_documentos_prospecto(prospecto_id)
-        datos_calificacion = {campo: prospecto.get(campo) for campo in _CAMPOS_CALIFICACION}
+        datos_calificacion = datos_de_documentos(prospecto)
         pendientes          = documentos_pendientes(docs_recibidos, datos_calificacion)
 
         if not pendientes:
@@ -214,6 +221,30 @@ async def api_reclasificar_documento(cliente_id: int, doc_id: str, request: Requ
         return {"ok": True, "tipo": nuevo_tipo, "pendientes": pendientes}
     except Exception as e:
         return respuesta_error(e, contexto="api_reclasificar_documento")
+
+
+@router.put("/api/clientes/{cliente_id}/tipo-cliente")
+async def api_guardar_tipo_cliente(cliente_id: int, request: Request):
+    """Una persona del equipo corrige el tipo de cliente (dependiente, independiente o Fuerzas Armadas): queda en la ficha y desde ahí el bot, la evaluación y la cotización piden la lista de ese tipo.
+    Manda por sobre lo que el cliente dijo en el chat (``tipo_trabajo``)."""
+    perfil = await _get_usuario_actual(request)
+    if not perfil:
+        return Response(content="Unauthorized", status_code=401)
+    denegado = await exigir_cliente(perfil, cliente_id)
+    if denegado:
+        return denegado
+    try:
+        cuerpo = await request.json()
+        tipo = (cuerpo.get("tipo") or "").strip() if isinstance(cuerpo, dict) else ""
+        if tipo not in DOCUMENTOS_POR_TIPO:
+            return Response(content="Elige el tipo de cliente de la lista.", status_code=400)
+        prospecto = await _obtener_o_crear_prospecto(cliente_id)
+        if not prospecto:
+            return Response(content="Cliente no encontrado o sin teléfono", status_code=404)
+        await actualizar_datos_prospecto(prospecto["id"], {"tipo_cliente": tipo})
+        return {"ok": True, "tipo": tipo}
+    except Exception as e:
+        return respuesta_error(e, contexto="api_guardar_tipo_cliente")
 
 
 @router.post("/api/clientes/{cliente_id}/documentos/upload")
@@ -501,6 +532,14 @@ async def api_preview_evaluacion(cliente_id: int, request: Request):
         "certificado_afp_complementador": "Certificado AFP del codeudor",
         "antiguedad_laboral_complementador": "Antigüedad laboral del codeudor",
         "informe_deudas_complementador": "Informe de deudas CMF del codeudor",
+        "certificado_rsh": "Certificado RSH",
+        "carpeta_tributaria_sii": "Carpeta tributaria para créditos del SII",
+        "carpeta_tributaria_personal": "Carpeta tributaria de persona natural",
+        "declaracion_anual_impuestos": "Declaraciones anuales de impuesto (F22)",
+        "formulario_29": "Formularios 29 (últimos 12 meses)",
+        "pago_f29": "Pagos de F29 (últimos 6 meses)",
+        "inicio_actividades": "Inicio de actividades en el SII",
+        "aceptacion_declaraciones": "Aceptación de las declaraciones anuales",
         "otro": "Otro documento",
     }
     from collections import Counter

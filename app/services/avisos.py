@@ -16,7 +16,7 @@ import logging
 from typing import Any, Dict, Optional, Tuple
 
 from app.clients.supabase import _supabase_request
-from app.clients.whatsapp import send_whatsapp_message, send_whatsapp_template
+from app.clients.whatsapp import send_whatsapp_template
 from app.core.config import get_settings
 from app.core.utilidades import _normalizar_wamid, _normalize_phone
 from app.services.horarios import (
@@ -179,8 +179,7 @@ async def _notificar_interesado(prospecto_id: str) -> None:
         if not rows:
             return
         p = rows[0]
-        nombre   = p.get("nombre") or "Cliente"
-        telefono = p.get("telefono_e164") or ""
+        nombre = p.get("nombre") or "Cliente"
         # Buscar proyecto desde el cliente si existe
         proyecto_nombre = ""
         if p.get("cliente_id"):
@@ -190,17 +189,12 @@ async def _notificar_interesado(prospecto_id: str) -> None:
                 proy = await obtener_proyecto_por_id(cli[0]["proyecto_id"])
                 proyecto_nombre = (proy or {}).get("nombre", "")
 
-        texto = (
-            f"🔥 *Cliente listo para contactar*\n"
-            f"👤 {nombre}\n"
-            f"📱 {telefono}\n"
-            f"🏗️ {proyecto_nombre or 'Sin proyecto'}\n"
-            f"✅ Confirmó interés y está reuniendo documentos."
-        )
+        # Con la plantilla de avisos (la misma que le llega al ejecutivo): un mensaje libre solo se entrega si esa persona escribió en las últimas 24 horas, y casi nunca es así
         notify_phone = get_settings().admin_notify_phone
         if notify_phone:
             try:
-                await send_whatsapp_message(to=notify_phone, text=texto)
+                await send_whatsapp_template(to=notify_phone, template_name="recordatorio_wtsp", language_code="es_CL",
+                                             body_text_params=[nombre, "Confirmó interés y está reuniendo documentos", proyecto_nombre or "Sin proyecto"])
             except Exception as e:
                 logger.warning("Notificación interesado WA fallida: %s", e)
     except Exception:

@@ -343,6 +343,11 @@ c) trabajo_indefinido:
         las preguntas 👇"
        Continuar flujo, flag: evaluar_mutuaria: true
 
+   → FUERZAS ARMADAS (Ejército, Armada o Fuerza Aérea):
+     Campo: true, tipo_trabajo: "fuerza_armada"
+     Continuar flujo normal (documentos cambiarán según esto).
+     Solo si lo dice claramente; ante la duda no lo marques.
+
    → TRABAJADOR INDEPENDIENTE / BOLETAS:
      Campo: false
      Continuar flujo (documentos cambiarán según esto)
@@ -641,6 +646,7 @@ datos_extraidos:
                   "dependiente_plazo_fijo" /
                   "independiente" /
                   "dueño_empresa" /
+                  "fuerza_armada" /
                   "sin_trabajo" / null
   "sin_trabajo_opcion": "pago_contado_ds1t2" /
                         "referido" / "ninguna" / null
@@ -776,24 +782,15 @@ automáticamente por la lista real y exacta de documentos requeridos
 para este cliente (según su calificación). NO escribas tú los nombres
 de los documentos, NI las cantidades, NI inventes documentos
 adicionales que no estén en esa lista — el marcador ya cubre:
-cédula de identidad, certificado de AFP, informe de deudas CMF,
-certificado RSH (si aplica), liquidaciones y antigüedad laboral
-(si aplica), carpeta tributaria / declaración anual (si aplica),
-cartola de ahorro (si aplica) y documentos del complementador (si aplica).
+los documentos de su tipo de cliente (dependiente, independiente o
+Fuerzas Armadas; es la misma lista que ve el ejecutivo en la evaluación
+y en la cotización), la cartola de ahorro (si aplica) y los documentos
+del complementador (si aplica).
 
 DOCUMENTOS ADICIONALES SEGÚN CASOS ESPECIALES (no cubiertos por el
-marcador — solo agrégalos aparte, después de la lista, si aplican):
-
-  Si tipo_trabajo = independiente:
-    ▸ Carpeta tributaria SII últimos 12 meses
-    ▸ Última declaración anual de impuestos (DAI)
-    ▸ Boletas de honorarios últimos 6 meses
-    ▸ Informe anual de boletas 2024-2025
-
-  Si tipo_trabajo = dueño_empresa:
-    ▸ 12 últimos pagos de IVA
-    ▸ Última declaración anual de impuestos (DAI)
-    ▸ Carpeta tributaria SII
+marcador — solo agrégalos aparte, después de la lista, si aplican.
+Para el titular, sea dependiente, independiente o dueño de empresa, NO
+agregues ningún documento: su lista completa ya viene en el marcador):
 
   Si complemento_renta = true Y complementador independiente
   (el marcador ya cubre cédula, AFP, liquidaciones y antigüedad

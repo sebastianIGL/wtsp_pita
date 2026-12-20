@@ -13,7 +13,7 @@ from app.clients.supabase_storage import subir_a_storage
 from app.clients.whatsapp import descargar_media_whatsapp, send_whatsapp_message
 from app.core.errors import registrar_error
 from app.services.avisos import _notificar_recordatorio_estado
-from app.services.documentos import _CAMPOS_CALIFICACION, _docs_requeridos, clasificar_documento, documentos_pendientes
+from app.services.documentos import _docs_requeridos, clasificar_documento, datos_de_documentos, documentos_pendientes
 from app.services.documentos_prospecto import insertar_documento, obtener_documentos_prospecto, tipo_por_texto_desde_envio
 from app.services.mensajes import insertar_mensaje
 from app.services.prospectos import actualizar_datos_prospecto
@@ -110,7 +110,7 @@ async def _procesar_media(
                     tipo="primer_documento",
                 ))
 
-        datos_calificacion = {campo: (prospecto or {}).get(campo) for campo in _CAMPOS_CALIFICACION}
+        datos_calificacion = datos_de_documentos(prospecto)
         requeridos_dict    = _docs_requeridos(datos_calificacion)
         pendientes         = documentos_pendientes(docs_recibidos, datos_calificacion)
         tipo_label         = requeridos_dict.get(tipo, {}).get("label") or nombre_archivo

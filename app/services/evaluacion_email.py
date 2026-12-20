@@ -166,6 +166,15 @@ async def _enviar_email_evaluacion(
         "certificado_afp_complementador": ("certificado AFP del codeudor", "certificados AFP del codeudor"),
         "antiguedad_laboral_complementador": ("certificado de antigüedad laboral del codeudor", "certificados de antigüedad laboral del codeudor"),
         "informe_deudas_complementador": ("informe de deudas CMF del codeudor", "informes de deudas CMF del codeudor"),
+        "certificado_rsh": ("certificado RSH", "certificados RSH"),
+        "carpeta_tributaria_sii": ("carpeta tributaria para créditos del SII", "carpetas tributarias para créditos del SII"),
+        "carpeta_tributaria_personal": ("carpeta tributaria de persona natural", "carpetas tributarias de persona natural"),
+        "declaracion_anual_impuestos": ("declaración anual de impuestos (F22)", "declaraciones anuales de impuestos (F22)"),
+        "formulario_29": ("formulario 29", "formularios 29"),
+        "pago_f29": ("comprobante de pago de F29", "comprobantes de pago de F29"),
+        "inicio_actividades": ("inicio de actividades en el SII", "inicios de actividades en el SII"),
+        "aceptacion_declaraciones": ("aceptación de declaración anual", "aceptaciones de declaraciones anuales"),
+        "cartola_ahorro": ("cartola de ahorro", "cartolas de ahorro"),
         "otro": ("documento adicional", "documentos adicionales"),
     }
     conteo_docs: Dict[str, int] = {}

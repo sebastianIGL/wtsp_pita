@@ -29,46 +29,8 @@ DESCARGO_CORREO = "Cotización referencial, sujeta a evaluación bancaria, subsi
 MAX_CAPTION_WHATSAPP = 1024
 ASUNTO_MAX = 150
 
-# Documentos que se le piden al cliente según su tipo (salen en el correo, el WhatsApp y el PDF). Los mismos que ya usan la evaluación y el bot: se cambian solo aquí.
-# Páginas oficiales donde la persona obtiene el certificado (el enlace «Obtener certificado» de la lista); se cambian aquí.
-ENLACE_RSH = "https://www.chileatiende.gob.cl/fichas/42344-registro-social-de-hogares-rsh-y-cartola-hogar"
-ENLACE_CMF = "https://www.chileatiende.gob.cl/fichas/2614-informe-de-deudas-del-sistema-financiero"
-ENLACE_CARPETA = "https://www.chileatiende.gob.cl/fichas/3262-carpeta-tributaria-electronica"
-# Cada documento: (tipo con que se guarda en el CRM —para saber si ya lo entregó—, texto, enlace para obtenerlo, opcional). Los «si tienes» son opcionales: no se dan por entregados ni cuentan como faltantes.
-_PERSONALES = [("carnet_identidad", "Cédula de identidad por ambos lados.", None, False),
-               ("certificado_rsh", "Cartola actualizada del Registro Social de Hogares.", ENLACE_RSH, False),
-               ("informe_deudas", "Informe de deudas CMF.", ENLACE_CMF, False),
-               (None, "Título profesional o técnico, si tienes (BancoEstado).", None, True),
-               (None, "Certificado de Anotaciones Vigentes, si tienes vehículo.", None, True)]
-_LIQUIDACIONES = ("liquidacion_sueldo", "Últimas 6 liquidaciones de sueldo.", None, False)
-_AFP = ("certificado_afp", "Certificado AFP de las últimas 12 cotizaciones (con RUT del empleador).", None, False)
-_ANTIGUEDAD = ("antiguedad_laboral", "Certificado de antigüedad laboral emitido por la empresa.", None, False)
-# Trabajador independiente: lista entregada por el dueño (2026-12-20). No lleva liquidaciones ni certificado AFP. ``{f29}`` se reemplaza por el mes de dos meses atrás (el último F29 que
-# con seguridad ya está declarado): en diciembre dice «octubre», como lo pidió, y avanza solo cada mes. Los que no tienen un tipo en el CRM se piden siempre.
-_INDEPENDIENTE = [("carpeta_tributaria_sii", "Carpeta tributaria para créditos del SII (que aparezca el F29 de {f29}).", ENLACE_CARPETA, False),
-                  (None, "Carpeta tributaria del titular como persona natural.", None, False),
-                  ("declaracion_anual_impuestos", "Últimas 2 declaraciones anuales de impuesto a la renta (F22).", None, False),
-                  (None, "Formularios 29 (IVA/PPM) de los últimos 12 meses.", None, False),
-                  (None, "Comprobantes de pago de impuestos (F29) de los últimos 6 meses.", None, False),
-                  (None, "Inicio de actividades en el SII.", None, False),
-                  (None, "Aceptación de la declaración anual de impuestos de los últimos 2 años.", None, False)]
-# tipo de cliente → (nombre en la lista, perfil que lee el cliente, grupos de documentos)
-DOCUMENTOS_POR_TIPO: Dict[str, Tuple[str, str, List[Tuple[str, List[tuple]]]]] = {
-    "dependiente": ("Dependiente", "Trabajador dependiente", [("Antecedentes personales", _PERSONALES), ("Antecedentes laborales", [_LIQUIDACIONES, _AFP, _ANTIGUEDAD])]),
-    "independiente": ("Independiente", "Trabajador independiente", [("Antecedentes personales", _PERSONALES), ("Antecedentes laborales", _INDEPENDIENTE)]),
-    "fuerza_armada": ("Fuerzas Armadas", "Fuerzas Armadas", [("Antecedentes personales", _PERSONALES), ("Antecedentes laborales", [_LIQUIDACIONES])]),
-}
-
-
-def mes_f29(hoy: date) -> str:
-    """El nombre del mes de dos meses atrás."""
-    return _MESES_LARGOS[(hoy.month - 3) % 12]
-
-
-def textos_documentos(tipo: str, hoy: Optional[date] = None) -> List[str]:
-    """Todos los documentos de ese tipo de cliente, sin el punto final (para la lista de la ventana)."""
-    f29 = mes_f29(hoy or date.today())
-    return [texto.replace("{f29}", f29).rstrip(".") for _, items in DOCUMENTOS_POR_TIPO[tipo][2] for _, texto, _, _ in items]
+# Documentos que se le piden al cliente según su tipo (salen en el correo, el WhatsApp y el PDF): la MISMA lista que usan el bot y la evaluación, que vive en ``documentos.py`` (se cambian solo allá).
+from app.services.documentos import DOCUMENTOS_POR_TIPO, ENLACE_CARPETA, ENLACE_CMF, ENLACE_RSH, mes_f29, textos_documentos      # noqa: E402,F401  (se reexportan: las usan las rutas y la ventana)
 DESCUENTOS = ("uf", "pct", "clp")                  # en UF, en porcentaje o en pesos (los pesos se pasan a UF con la UF del día)
 # Va con asterisco junto al descuento (texto pedido por el dueño, 2026-12-05: sin decir cuántas unidades ni hasta cuándo)
 NOTA_OFERTA = "* Unidades limitadas. Oferta sujeta a stock disponible y por tiempo limitado."

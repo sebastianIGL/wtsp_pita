@@ -14,7 +14,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from app.clients.supabase import _supabase_request
 from app.services.comisiones import _leer, _no_existe
-from app.services.documentos import _CAMPOS_CALIFICACION, _docs_requeridos, documentos_pendientes
+from app.services.documentos import _CAMPOS_CALIFICACION, _docs_requeridos, datos_de_documentos, documentos_pendientes
 from app.services.documentos_prospecto import falta_columna_descartado
 
 logger = logging.getLogger("wtsp_pita")
@@ -61,7 +61,7 @@ async def _tabla_o_vacia(ruta: str, columna: str, ids: Iterable[Any], select: st
 
 def calcular_documentos(docs: List[Dict[str, Any]], prospecto: Dict[str, Any]) -> Dict[str, Any]:
     """Recibidos contra requeridos (según lo que ya se sabe del cliente, como lo hace el bot), lo que falta y cuántos están sin clasificar. Función pura."""
-    datos = {c: prospecto.get(c) for c in _CAMPOS_CALIFICACION}
+    datos = datos_de_documentos(prospecto)
     requeridos = _docs_requeridos(datos)
     pendientes = documentos_pendientes([{"tipo": d.get("tipo")} for d in docs], datos)
     total = sum(cfg["cantidad"] for cfg in requeridos.values())
@@ -96,7 +96,7 @@ async def _leer_prospectos(filtro: Dict[str, str], select: str) -> List[Dict[str
 async def resumen(ahora: Optional[datetime] = None) -> Dict[str, Any]:
     ahora = ahora or datetime.now(timezone.utc)
     cols = ",".join(_CAMPOS_CALIFICACION)
-    select_p = f"id,cliente_id,paso,opt_out,quiere_contacto_ejecutivo,ultimo_entrante_en,actualizado_en,pidio_ejecutivo_en,{cols}"
+    select_p = f"id,cliente_id,paso,opt_out,quiere_contacto_ejecutivo,ultimo_entrante_en,actualizado_en,pidio_ejecutivo_en,datos,{cols}"
     # 1) documentos vigentes (los «quitados» no cuentan)
     try:
         docs = await _leer("/Documento", {"select": "prospecto_id,tipo,creado_en,url_storage", "descartado_en": "is.null", "order": "id.asc"})
