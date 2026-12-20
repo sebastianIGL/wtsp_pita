@@ -79,7 +79,7 @@ async def _procesar_webhook(msg: Dict, es_reintento: bool = False, responder: bo
 
         # Quien escribe por su cuenta queda con ficha y alguien a cargo (no los contestadores de otras empresas ni quien pide que no le escriban)
         texto_llegado = ((msg.get("text") or {}).get("body") or "").strip() if msg_type == "text" else ""
-        if prospecto and not prospecto.get("cliente_id") and msg_type in ("text", "image", "document") and not ib.es_contestador(texto_llegado) and not ib.rechaza(texto_llegado) \
+        if prospecto and not prospecto.get("cliente_id") and msg_type in ("text", "image", "document", "audio") and not ib.es_contestador(texto_llegado) and not ib.rechaza(texto_llegado) \
                 and from_number != _normalize_phone(get_settings().admin_notify_phone or ""):
             await asyncio.shield(_lanzar(ib.asegurar_ficha(prospecto, from_number, msg.get("_nombre_perfil"))))
             if prospecto.get("proyecto_id") and not proyecto:
@@ -93,6 +93,11 @@ async def _procesar_webhook(msg: Dict, es_reintento: bool = False, responder: bo
             # En su propia tarea y protegida: si el mismo número escribe otro mensaje mientras se descarga, el debounce
             # cancela esta tarea y la foto/documento se perdería a medias. Así la descarga termina igual.
             await asyncio.shield(_lanzar(_procesar_media(msg, msg_type, from_number, prospecto, prospecto_id)))
+            return
+
+        # El bot no puede escuchar audios: avisa a una persona
+        if msg_type == "audio":
+            await asyncio.shield(_lanzar(ib.atender_audio(msg, prospecto)))
             return
 
         # ── Manejo de TEXTO ───────────────────────────────────────────────

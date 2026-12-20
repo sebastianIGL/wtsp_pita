@@ -3,6 +3,7 @@
   · Aviso cuando el cliente muestra interés, pide que lo llamen o el bot le promete contacto (y queda en «Solicitan ejecutivo»).
   · Aviso si mostró interés y dejó de responder, o si escribió y nadie le contestó.
   · Quien escribe por su cuenta queda con ficha en el CRM y alguien a cargo.
+  · Si el cliente manda un audio (el bot no puede escucharlo), se le avisa al ejecutivo.
   · No se conversa con los contestadores automáticos de otras empresas.
   · El texto sale con el formato de WhatsApp (sin «**» a la vista).
 
@@ -21,6 +22,8 @@ from app.core.config import get_settings
 from app.core.utilidades import _normalize_phone
 from app.services.avisos import _notificar_ejecutivo_wa
 from app.services.horarios import _dentro_horario_avisos
+from app.services.mensajes import insertar_mensaje
+from app.services.webhook_entrada import _lanzar
 
 logger = logging.getLogger("wtsp_pita")
 
@@ -28,6 +31,9 @@ CONTACTO = "necesita_ayuda"                                            # el avis
 TEXTO_INTERES = "Mostró interés: conviene contactarlo"
 TEXTO_SILENCIO = "Mostró interés y dejó de responder"
 TEXTO_SIN_RESPUESTA = "Escribió y el bot no le respondió"
+TEXTO_AUDIO = "Envió un audio: contáctalo"
+MENSAJE_AUDIO = "[AUDIO] El cliente envió un audio"
+HORAS_REPETIR_AUDIO = 24
 HORAS_REPETIR_CONTACTO = 24
 HORAS_SILENCIO, HORAS_SILENCIO_MAX = 24, 72
 MINUTOS_SIN_RESPUESTA = 30
@@ -178,6 +184,25 @@ async def asegurar_ficha(prospecto: Dict[str, Any], telefono: str, nombre_perfil
     except Exception as e:
         logger.warning("Interesados | no se pudo crear o unir la ficha (%s)", type(e).__name__)
         return None
+
+
+async def atender_audio(msg: Dict[str, Any], prospecto: Optional[Dict[str, Any]]) -> None:
+    """El cliente mandó un audio: queda anotado en la conversación y se avisa al ejecutivo (una vez cada 24 h, aunque mande varios). Al cliente no se le responde."""
+    if not prospecto or not prospecto.get("id"):
+        return
+    cliente_id = prospecto.get("cliente_id")
+    if not await insertar_mensaje(prospecto_id=prospecto["id"], direccion="entrante", text=MENSAJE_AUDIO, wa_message_id=msg.get("id"), cliente_id=cliente_id):
+        return                                                                    # Meta lo repitió
+    ahora = datetime.now(timezone.utc)
+    cambios: Dict[str, Any] = {"ultimo_entrante_en": ahora.isoformat()}           # cuenta como que escribió (ventana de 24 h de WhatsApp)
+    blob = prospecto.get("datos") if isinstance(prospecto.get("datos"), dict) else {}
+    ultimo = _fecha(blob.get("aviso_audio_en"))
+    avisar = bool(cliente_id) and not prospecto.get("opt_out") and get_settings().avisos_interes and (not ultimo or ahora - ultimo >= timedelta(hours=HORAS_REPETIR_AUDIO))
+    if avisar:
+        cambios["datos"] = {**blob, "aviso_audio_en": ahora.isoformat()}
+    await _supabase_request("PATCH", "/Prospecto", params={"id": f"eq.{prospecto['id']}"}, json=cambios, extra_headers={"Prefer": "return=minimal"})
+    if avisar:
+        _lanzar(avisar_equipo(cliente_id, prospecto.get("nombre") or prospecto.get("telefono_e164") or "Cliente", TEXTO_AUDIO))
 
 
 # ── Vuelta periódica: dejó de responder / nadie le respondió ───────────────────
