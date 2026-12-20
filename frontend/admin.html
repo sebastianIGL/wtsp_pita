@@ -219,6 +219,12 @@
     <!-- Toast -->
     <div id="toast" class="fixed top-5 right-5 z-50 hidden max-w-xs px-4 py-3 rounded-xl shadow-xl text-sm font-medium"></div>
 
+    <!-- Aviso para quien debe aprobar la vista de comisiones (solo lo ve ella; ver avisoAprobacionComisiones) -->
+    <div id="aviso-aprobadora" role="status" class="hidden mb-6 rounded-xl px-5 py-4 flex items-start justify-between gap-4" style="background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.55);color:#b45309">
+      <div class="text-sm"><b>Javiera, tienes un pendiente:</b> revisar la pestaña <b>Comisiones</b>. Si está todo bien, avísale al dueño para publicar que cada ejecutivo vea solo sus propias comisiones.</div>
+      <button type="button" onclick="mostrarTab('comisiones')" class="shrink-0 text-sm font-semibold underline">Ir a Comisiones</button>
+    </div>
+
     <!-- KPIs -->
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
       <button onclick="mostrarTab('usuarios')" class="text-left glass rounded-2xl p-5 hover:ring-1 ring-violet-500 transition">
@@ -516,6 +522,9 @@
 
   <!-- TAB: COMISIONES DE VENDEDORES -->
   <div id="panel-comisiones" class="hidden">
+    <div id="cv-aviso-aprobacion" role="status" class="mb-4 rounded-lg px-4 py-3 text-sm" style="background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.5);color:#b45309">
+      <b>Pendiente de aprobación.</b> Esta vista debe revisarla y aprobarla <b>Javiera Sánchez</b> (administración). Cuando ella la apruebe, se publica para que cada ejecutivo vea solo sus propias comisiones. Hasta entonces, los ejecutivos no ven nada de esto.
+    </div>
     <div class="mb-5">
       <h2 class="text-xl font-semibold val-text">Comisiones de vendedores</h2>
       <p class="sidebar-text text-sm mt-1"><b>Ganado</b> son los clientes en «Cierre ganado» que confirmas aquí. <b>Proyección</b> es lo que se ganaría si se concretan los que están en «Aprobado» y «En evaluación»: se muestra aparte y no se suma. La venta cuenta para quien tiene hoy al cliente. Si hay planilla de comisiones cargada, la comisión de cada venta sale de ella (ticket × % × % del broker) y el <b>bono se gana cada 3 ventas completas</b> de un mismo proyecto; cada vendedor tiene su <b>estimador en Excel</b>, que se recalcula con la UF y las ventas que escribas.</p>
@@ -920,6 +929,16 @@
 
   let _token = null;
   let _perfil = null;
+  // Aviso para la persona que debe aprobar la vista de comisiones (decisión del dueño, 2026-12-20): queda en el sitio hasta que la apruebe; entonces se saca este aviso.
+  const APROBADORA_COMISIONES = 'javiera sanchez'
+  function _normNombre(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim() }
+  function avisoAprobacionComisiones() {
+    if (!_normNombre(_perfil && _perfil.nombre).includes(APROBADORA_COMISIONES)) return
+    const tab = document.getElementById('tab-comisiones')
+    if (tab && !tab.querySelector('[data-pendiente]')) tab.insertAdjacentHTML('beforeend', '<span data-pendiente class="ml-auto inline-block w-2.5 h-2.5 rounded-full" style="background:#f59e0b" title="Pendiente de tu aprobación"></span>')
+    const caja = document.getElementById('aviso-aprobadora')
+    if (caja) caja.classList.remove('hidden')
+  }
 
   // ── Tema ────────────────────────────────────────────────────────────────
   function applyTheme(dark) {
@@ -940,6 +959,7 @@
     _perfil = await res.json();
     if (!['owner', 'administrador'].includes(_perfil.rol)) { window.location.href = '/'; return; }
     document.getElementById('adminNombre').textContent = _perfil.nombre || '';
+    avisoAprobacionComisiones();
     cargarUsuarios();
     if (location.hash.startsWith('#inmobiliarias')) mostrarTab('inmobiliarias');        // al recargar, o al venir desde el Panel Comercial
     cargarKPIs();
