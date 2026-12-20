@@ -79,7 +79,7 @@ def construir_llms(subsidios: List[Dict[str, Any]], guias: List[Dict[str, Any]])
         "",
         linea("Calculadora de ahorro y pie", "/calculadora", "cuánto falta ahorrar para un subsidio y un proyecto concretos; el cálculo ocurre en el navegador y no se guarda"),
         linea("Encuentra tu proyecto", "/encuentra-tu-proyecto", "recomienda proyectos según sueldo, ahorro, subsidio y ubicación, y explica por qué con cifras (referencial)"),
-        linea("Mi Camino", "/mi-camino", "cuestionario corto que orienta a qué subsidios podría acceder una persona"),
+        linea("Mi Camino", "/perfil", "cuestionario corto, con una cuenta gratuita, que orienta a qué subsidios podría acceder una persona"),
         linea("Viviendas", "/viviendas", "proyectos nuevos y viviendas semi-nuevas disponibles, con filtros por comuna y precio"),
         "",
     ]

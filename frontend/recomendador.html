@@ -121,7 +121,7 @@
             <option value="ds1_t3">DS1 Tramo 3</option>
             <option value="ninguno">Sin subsidio</option>
           </select>
-          <small>¿No sabes cuál te corresponde? Mira <a href="/mi-camino">Mi Camino</a>.</small>
+          <small>¿No sabes cuál te corresponde? Mira <a href="/perfil">Mi Camino</a>.</small>
         </div>
 
         <div class="rec-campo">
@@ -263,7 +263,7 @@ function tarjeta(x, casi) {
 function dibujar(r) {
   const partes = []
   if (r.recomendados.length) partes.push(`<div class="rec-tit">Los que mejor te calzan</div>` + r.recomendados.map(x => tarjeta(x, false)).join(''))
-  else partes.push(`<p class="rec-vacio"><strong>Con estas respuestas no encontramos un proyecto que calce hoy.</strong> Puedes probar con otra región, ahorrar un poco más, sumar el ingreso de otra persona o revisar tu subsidio en <a href="/mi-camino">Mi Camino</a>.</p>`)
+  else partes.push(`<p class="rec-vacio"><strong>Con estas respuestas no encontramos un proyecto que calce hoy.</strong> Puedes probar con otra región, ahorrar un poco más, sumar el ingreso de otra persona o revisar tu subsidio en <a href="/perfil">Mi Camino</a>.</p>`)
   if (r.casi.length) partes.push(`<div class="rec-tit">Casi calzan</div>` + r.casi.map(x => tarjeta(x, true)).join(''))
   partes.push(`<p class="rec-leyenda"><strong>Referencial.</strong> ${esc(r.leyenda)} UF usada: ${r.uf ? esc(Math.round(r.uf.valor).toLocaleString('es-CL')) : '—'}${r.uf && r.uf.fecha ? ' (' + esc(r.uf.fecha) + ')' : ''}. Revisamos ${esc(r.evaluados)} proyectos.</p>`)
   $('rec-res-cuerpo').innerHTML = partes.join('')
