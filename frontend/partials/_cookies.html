@@ -50,7 +50,7 @@
       <label class="qsc-sw"><input type="checkbox" id="qsc-medicion" aria-label="Medición"><span></span></label>
     </div>
     {% if meta_pixel_id %}<div class="qsc-cat">
-      <div><strong>Publicidad</strong><small>Permite que Meta (Facebook e Instagram) sepa que visitaste esta página, para medir si nuestros anuncios funcionan y mostrártelos a ti o a personas parecidas. Solo comparte qué página viste y datos técnicos de tu navegador: nunca lo que escribes en los formularios ni tus datos personales.</small></div>
+      <div><strong>Publicidad</strong><small>Permite que Meta (Facebook e Instagram) sepa que visitaste esta página o que completaste el formulario de evaluación, para medir si nuestros anuncios funcionan y mostrártelos a ti o a personas parecidas. Solo comparte eso y datos técnicos de tu navegador: nunca lo que escribes en los formularios ni tus datos personales.</small></div>
       <label class="qsc-sw"><input type="checkbox" id="qsc-publicidad" aria-label="Publicidad"><span></span></label>
     </div>{% endif %}
     <div class="qsc-botones">
@@ -118,6 +118,13 @@
   function retirarMeta() {          // retiró «Publicidad»: el píxel (si ya se había cargado en esta página) deja de enviar y se borran sus cookies
     if (metaCargado && window.fbq) window.fbq('consent', 'revoke')
     borrarCookies(/^(_fbp|_fbc)/)
+  }
+  // Evento «Lead» de Meta: la persona terminó de dejarnos sus datos (la página lo llama al final del formulario de evaluación). Solo se envía si aceptó «Publicidad» (si no, el píxel ni existe) y NO lleva datos
+  // de la persona: solo el nombre de dónde ocurrió. Con campañas encendidas, Meta lo usa como objetivo; sin campañas, igual queda registrado en el píxel.
+  function enviarLead(origen) {
+    if (!actual || !actual.publicidad || !window.fbq || typeof origen !== 'string' || !/^[a-z_]{3,40}$/.test(origen)) return false
+    window.fbq('track', 'Lead', { content_name: origen })
+    return true
   }
 {% endif %}  // Una cookie solo del host (quesubsidio.cl) y otra con Domain=.quesubsidio.cl son cookies DISTINTAS: Google crea las segundas, y para borrarlas
   // hay que repetir el Domain. Se prueban las tres formas (sin Domain, con el host y con el dominio padre) en el apex (quesubsidio.cl) y en www.
@@ -206,7 +213,8 @@
 
   window.QSCookies = { abrir: abrir, estado: function () { return actual ? { medicion: actual.medicion{% if meta_pixel_id %}, publicidad: actual.publicidad{% endif %} } : null } }
   window.QSMedir = medir          // las páginas lo llaman con window.QSMedir && …: sin Tag Manager no existe y no pasa nada
-
+{% if meta_pixel_id %}  window.QSLead = enviarLead      // lo mismo con el píxel de Meta: window.QSLead && …
+{% endif %}
   var guardado = leer()
   if (guardado) aplicar(guardado); else banner.classList.add('qsc-on')
 })()
