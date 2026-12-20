@@ -3764,15 +3764,22 @@ async function guardarTipoClienteEval() {
 }
 
 // Al abrir la evaluación: el tipo que ya tiene el cliente (el que corrigió el equipo, o el que dijo en el chat) y lo que se sabe de su RSH y ahorro
+const TIPOS_CLIENTE_NOMBRE = { dependiente: 'Dependiente', independiente: 'Independiente', fuerza_armada: 'Fuerzas Armadas' }
 const _TIPO_POR_TRABAJO = { independiente: 'independiente', 'dueño_empresa': 'independiente', fuerza_armada: 'fuerza_armada', dependiente_indefinido: 'dependiente', dependiente_plazo_fijo: 'dependiente' }
+// El tipo de un cliente a partir de su contexto: ``guardado`` (el que dejó el equipo) y ``conocido`` (ese o, si no, el que dijo en el chat). Uno solo; ``null`` si no se sabe.
+function tipoDelContexto(ctx) {
+  const blob = (ctx && ctx.datos && typeof ctx.datos === 'object') ? ctx.datos : {}
+  const guardado = SLOTS_POR_TIPO[blob.tipo_cliente] ? blob.tipo_cliente : null
+  return { guardado, conocido: guardado || _TIPO_POR_TRABAJO[blob.tipo_trabajo] || null }
+}
 async function cargarTipoClienteEval() {
   const id = _evalClienteId
   try {
     const ctx = await api('GET', `/api/clientes/${id}/contexto`)
     if (id !== _evalClienteId || !ctx || !ctx.tiene_prospecto) return
-    const blob = (ctx.datos && typeof ctx.datos === 'object') ? ctx.datos : {}
-    _evalTipoCliente = SLOTS_POR_TIPO[blob.tipo_cliente] ? blob.tipo_cliente : (_TIPO_POR_TRABAJO[blob.tipo_trabajo] || 'dependiente')
-    _evalTipoGuardado = SLOTS_POR_TIPO[blob.tipo_cliente] ? blob.tipo_cliente : null
+    const t = tipoDelContexto(ctx)
+    _evalTipoCliente = t.conocido || 'dependiente'
+    _evalTipoGuardado = t.guardado
     _evalTieneRsh = typeof ctx.tiene_rsh === 'boolean' ? ctx.tiene_rsh : null
     _evalAhorroOk = typeof ctx.ahorro_ok === 'boolean' ? ctx.ahorro_ok : null
     document.getElementById('eval-tipo-cliente').value = _evalTipoCliente
@@ -5037,6 +5044,7 @@ async function abrirEditarCliente(c) {
   document.getElementById('ec-fuente').value         = c.fuente || ''
   document.getElementById('ec-medio').value          = c.medio  || ''
   _edicionOriginal = { fuente: document.getElementById('ec-fuente').value, medio: document.getElementById('ec-medio').value }     // para enviar solo lo que la persona cambie
+  _cargarTipoClienteEdicion(c.id)                                                                                                  // el tipo de cliente llega en segundo plano
   const sel = document.getElementById('ec-proyecto')
   sel.innerHTML = '<option value="">— Sin proyecto —</option>'
     + proyectos.map(p =>
@@ -5114,6 +5122,28 @@ async function _cargarEtapasEdicion(proyectoId, tipologiaId, etapaActualId) {
     wrap.classList.remove('hidden')
   } catch(_) {}
 }
+// Tipo de cliente en «Editar cliente»: uno solo. Si ya se sabe (lo dejó el equipo o lo dijo en el chat) sale elegido y no hay «sin definir»; si no se sabe, se puede dejar así. Cambiarlo no tiene costo.
+let _tipoEdicionGuardado = null, _tipoEdicionListo = false
+async function _cargarTipoClienteEdicion(id) {
+  const sel = document.getElementById('ec-tipo-cliente')
+  _tipoEdicionGuardado = null; _tipoEdicionListo = false
+  sel.disabled = true
+  sel.innerHTML = '<option value="">Cargando…</option>'
+  let t = { guardado: null, conocido: null }
+  try { t = tipoDelContexto(await api('GET', `/api/clientes/${id}/contexto`)) } catch (e) { console.warn('No se pudo cargar el tipo de cliente:', e) }
+  if (id !== _editClienteId) return                                              // se cerró o se abrió otro cliente mientras llegaba
+  sel.innerHTML = (t.conocido ? '' : '<option value="">Sin definir</option>') + Object.entries(SLOTS_POR_TIPO).map(([k]) => `<option value="${k}">${esc(TIPOS_CLIENTE_NOMBRE[k])}</option>`).join('')
+  sel.value = t.conocido || ''
+  _tipoEdicionGuardado = t.guardado
+  _tipoEdicionListo = true
+  sel.disabled = false
+}
+async function _guardarTipoClienteEdicion(id) {
+  const tipo = document.getElementById('ec-tipo-cliente').value
+  if (!_tipoEdicionListo || !tipo || tipo === _tipoEdicionGuardado) return
+  try { await api('PUT', `/api/clientes/${id}/tipo-cliente`, { tipo }); _tipoEdicionGuardado = tipo }
+  catch (e) { toast('⚠️ El cliente se guardó, pero no se pudo guardar el tipo de cliente: ' + e.message, 'error') }
+}
 async function guardarEditarCliente() {
   const nombre = document.getElementById('ec-nombre').value.trim()
   if (!nombre) { toast('El nombre es obligatorio', 'error'); return }
@@ -5151,6 +5181,7 @@ async function guardarEditarCliente() {
   btn.disabled = true; btn.textContent = 'Guardando…'
   try {
     await api('PATCH', `/api/clientes/${_editClienteId}`, payload)
+    await _guardarTipoClienteEdicion(_editClienteId)
     toast('Cliente actualizado')
     cerrarEditarCliente()
     await cargarClientes()
@@ -6410,6 +6441,10 @@ async function guardarRegistrarInbox() {
         <div>
           <label class="block text-xs sidebar-text mb-1.5">Medio de contacto</label>
           <select id="ec-medio" class="w-full rounded-lg px-3 py-2 text-sm"></select>
+        </div>
+        <div class="col-span-2">
+          <label class="block text-xs sidebar-text mb-1.5" for="ec-tipo-cliente">Tipo de cliente</label>
+          <select id="ec-tipo-cliente" disabled class="w-full rounded-lg px-3 py-2 text-sm" title="Define qué documentos se le piden. Es uno solo y se puede cambiar cuando quieras: lo usan el bot, la evaluación y la cotización"></select>
         </div>
       </div>
       <div>
