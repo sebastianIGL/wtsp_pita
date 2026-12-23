@@ -144,6 +144,13 @@ const _ACEPTA = { ds1_t23: 'acepta_ds1_t23', ds19: 'acepta_ds19' }
 const _TIPO_NOMBRE = { ds1_t23: 'DS1 Tramo 2 y 3', ds19: 'DS19', ambos: 'varios subsidios' }
 function _num(v) { return typeof v === 'number' && isFinite(v) ? v : null }
 
+// Qué subsidios se pueden elegir para un proyecto (decisión del dueño, 2026-12-23): solo los que ESE proyecto acepta. Sin proyecto elegido, todos. Los subsidios que el proyecto no declara aceptar (DS49, DS1
+// Tramos 1 y 4, y todos en una vivienda semi-nueva) no se ofrecen: antes se podía elegir cualquiera y luego aparecía el aviso de que no se sumaba.
+function subsidiosDelProyecto(subsidios, pro) {
+  if (!pro) return subsidios
+  return subsidios.filter(s => !!s.tipo_proyecto && !!pro[_ACEPTA[s.tipo_proyecto]])
+}
+
 function _meses(desde, hastaISO) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(hastaISO || '')
   if (!m) return null
@@ -313,6 +320,25 @@ function _opciones(sel, items, primero) {
 
 function _valorUF() { return _estado.uf ? _estado.uf.valor : null }
 
+const _AYUDA_SUBSIDIO = 'Solo aparecen subsidios para comprar con ahorro mínimo confirmado en nuestras fichas.'
+// Vuelve a armar la lista de subsidios según el proyecto elegido. ``conservar``: el subsidio que estaba elegido (se mantiene si ese proyecto lo acepta; si no, se avisa).
+function repoblarSubsidios(conservar) {
+  if (!_estado.subsidios.length) return                                       // ya dice «No pudimos cargar los subsidios»
+  const sel = _$('cal-subsidio'), ayuda = _$('cal-ayuda-subsidio'), pro = _estado.proyecto
+  const lista = subsidiosDelProyecto(_estado.subsidios, pro)
+  if (pro && !lista.length) {
+    _opciones(sel, [], 'Este proyecto no acepta subsidios')
+    sel.value = ''; sel.disabled = true
+    ayuda.textContent = 'Este proyecto no indica aceptar subsidios: calculamos solo el ahorro que pide.'
+    return
+  }
+  _opciones(sel, lista.map(x => [x.slug, x.nombre]), 'Elige un subsidio')
+  sel.disabled = false
+  const sigue = !!conservar && lista.some(x => x.slug === conservar)
+  if (sigue) sel.value = conservar
+  ayuda.textContent = !pro ? _AYUDA_SUBSIDIO : (conservar && !sigue ? 'El subsidio que habías elegido no aplica a este proyecto: solo aparecen los que acepta.' : 'Solo aparecen los subsidios que este proyecto acepta.')
+}
+
 function refrescar() {
   const slug = _$('cal-subsidio').value
   const subsidio = _estado.subsidios.find(x => x.slug === slug) || null
@@ -333,7 +359,9 @@ function refrescar() {
 }
 
 async function elegirProyecto(slug, tipologia) {
+  const previo = _$('cal-subsidio').value
   _estado.proyecto = null
+  repoblarSubsidios(previo)                                                     // sin proyecto (o mientras carga), la lista completa
   _$('cal-campo-tipologia').hidden = true
   if (slug) {
     try {
@@ -345,6 +373,7 @@ async function elegirProyecto(slug, tipologia) {
       _$('cal-proyecto').value = ''
       return
     }
+    repoblarSubsidios(previo)                                                   // con proyecto: solo los subsidios que acepta
     const tips = _estado.proyecto.tipologias
     if (tips.length) {
       _opciones(_$('cal-tipologia'), tips.map((t, i) => [String(i), t.nombre + (t.valor_uf ? ' · ' + fmtUF(t.valor_uf) : '')]))

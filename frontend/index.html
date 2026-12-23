@@ -3897,7 +3897,9 @@ async function abrirEvaluacion(id) {
   document.getElementById('eval-proyecto-badge').textContent = proy ? proy.nombre : '—'
   { const el = document.getElementById('eval-telefono'), u = _urlWsp(c.Telefono)
     if (u) el.innerHTML = `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" class="text-emerald-500 hover:underline" title="Abrir WhatsApp">${esc(c.Telefono)}</a>`; else el.textContent = c.Telefono || '—' }
-  document.getElementById('eval-rut').textContent      = c.Rut      || '—'
+  { const el = document.getElementById('eval-rut'), tiene = !!String(c.Rut || '').trim()
+    el.textContent = tiene ? c.Rut : '⚠ Falta el RUT (obligatorio)'
+    el.style.color = tiene ? '' : '#dc2626'; el.style.fontWeight = tiene ? '' : '600' }
   document.getElementById('eval-renta').textContent    = c['Tramo de renta'] || 'Sin especificar'
 
   document.getElementById('modal-eval').classList.remove('hidden')
@@ -4376,6 +4378,19 @@ async function mostrarPreviewEval() {
 
   try {
     const data = await api('GET', `/api/clientes/${_evalClienteId}/preview-evaluacion`)
+
+    if (data.rut_requerido) {
+      document.getElementById('preview-eval-cuerpo').innerHTML = `
+        <div class="rounded-xl p-5 text-center" style="background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.25)">
+          <p class="text-red-600 font-semibold text-sm mb-2">⚠️ Falta el RUT</p>
+          <p class="text-xs text-slate-600 mb-3">El RUT es un dato obligatorio y este cliente no lo tiene (por ejemplo, porque llegó por el chat).<br>Agrégalo en «Editar cliente» antes de enviar la evaluación.</p>
+          <button onclick="abrirEditarClienteDesdeEval()"
+            class="text-xs px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-medium transition">
+            Editar cliente
+          </button>
+        </div>`
+      return
+    }
 
     if (data.ahorro_requerido) {
       document.getElementById('preview-eval-cuerpo').innerHTML = `

@@ -555,6 +555,7 @@ async def api_preview_evaluacion(cliente_id: int, request: Request):
         "remitente": alias,
         "ejecutivos": ejecutivos,
         "asunto": f"Evaluación Hipotecaria {rut} – Proyecto {proyecto_nombre} {sufijo_asunto}",
+        "rut_requerido": not str(c.get("Rut") or "").strip(),
         "ahorro_requerido": ahorro_uf is None,
         "tipologia_requerida": not bool(c.get("etapa_tipologia_id")),
         "cliente": {

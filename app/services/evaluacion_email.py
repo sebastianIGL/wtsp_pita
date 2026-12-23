@@ -46,6 +46,8 @@ async def _enviar_email_evaluacion(
         raise AppError(f"Cliente {cliente_id} no encontrado")
     c = clientes[0]
 
+    if not str(c.get("Rut") or "").strip():                    # el RUT siempre debe estar (decisión del dueño, 2026-12-23): las fichas que crea el chat nacen sin él
+        raise AppError("Falta el RUT del cliente: el RUT es un dato obligatorio. Agrégalo en «Editar cliente» antes de enviar la evaluación.", 400)
     ahorro_uf = c.get("ahorro_uf")
     if ahorro_uf is None:
         raise AppError(

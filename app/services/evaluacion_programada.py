@@ -82,9 +82,11 @@ def _sin_tabla(e: Exception) -> bool:
 
 async def validar(cliente_id: int, ejecutivos: Optional[List[str]]) -> None:
     """Lo mismo que exige el envío, antes de programarlo: ahorro, tipología y etapa del cliente, y al menos un destinatario."""
-    clientes = await _supabase_request("GET", "/Cliente", params={"id": f"eq.{cliente_id}", "select": "ahorro_uf,etapa_tipologia_id", "limit": "1"}) or []
+    clientes = await _supabase_request("GET", "/Cliente", params={"id": f"eq.{cliente_id}", "select": "ahorro_uf,etapa_tipologia_id,Rut", "limit": "1"}) or []
     if not clientes:
         raise AppError("El cliente no existe.", 404)
+    if not str(clientes[0].get("Rut") or "").strip():
+        raise AppError("Falta el RUT del cliente: el RUT es un dato obligatorio. Agrégalo en «Editar cliente» antes de enviar la evaluación.", 400)
     if clientes[0].get("ahorro_uf") is None:
         raise AppError("El campo 'Ahorro (UF)' es requerido para enviar la evaluación. Por favor agrégalo en los datos del cliente.", 400)
     if not clientes[0].get("etapa_tipologia_id"):
